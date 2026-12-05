@@ -3,9 +3,6 @@ package com.example.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +18,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -38,10 +38,12 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,17 +59,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.SignatureBiometrics
 import com.example.data.model.VerificationRecord
 import com.example.data.model.VerificationVerdict
 import com.example.ui.components.BiometricsCard
 import com.example.ui.components.VerdictBadge
-import com.example.ui.theme.CyanAccent
 import com.example.ui.theme.ForgeryRed
+import com.example.ui.theme.ForgeryRedBg
+import com.example.ui.theme.ForgeryRedBorder
+import com.example.ui.theme.ForgeryRedText
 import com.example.ui.theme.GenuineGreen
-import com.example.ui.theme.MidnightDark
-import com.example.ui.theme.MidnightSurface
-import com.example.ui.theme.MidnightSurfaceVariant
+import com.example.ui.theme.GenuineGreenBg
+import com.example.ui.theme.GenuineGreenBorder
+import com.example.ui.theme.GenuineGreenText
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueBg
+import com.example.ui.theme.PrimaryBlueBorder
+import com.example.ui.theme.PrimaryBlueDark
+import com.example.ui.theme.SurfaceLightBg
+import com.example.ui.theme.SurfaceLightBorder
+import com.example.ui.theme.SurfaceLightCard
+import com.example.ui.theme.SurfaceLightCardAlt
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.WarningAmberBg
+import com.example.ui.theme.WarningAmberBorder
+import com.example.ui.theme.WarningAmberText
 import com.example.ui.viewmodel.SignatureViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -101,141 +119,220 @@ fun HistoryScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MidnightDark)
+            .background(SurfaceLightBg)
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(top = 20.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Screen Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Arsip Riwayat Verifikasi",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "${filteredRecords.size} catatan ditemukan",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(PrimaryBlueBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Riwayat Pemeriksaan",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "${records.size} catatan verifikasi tersimpan",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
                 }
 
                 if (records.isNotEmpty()) {
                     IconButton(
                         onClick = { showClearDialog = true },
-                        modifier = Modifier.testTag("clear_history_button")
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceLightCard)
+                            .border(1.dp, SurfaceLightBorder, CircleShape)
+                            .testTag("clear_all_history_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,
                             contentDescription = "Hapus Semua Riwayat",
-                            tint = Color(0xFF94A3B8)
+                            tint = ForgeryRed,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
         }
 
-        // Search Bar
+        // Search Field
         item {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.setHistorySearchQuery(it) },
-                placeholder = { Text("Cari riwayat pemeriksaan...", fontSize = 13.sp) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("history_search_input"),
+                placeholder = { Text("Cari catatan verifikasi...", color = TextTertiary, fontSize = 13.sp) },
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = CyanAccent)
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 },
                 trailingIcon = {
-                    if (searchQuery.isNotBlank()) {
+                    if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { viewModel.setHistorySearchQuery("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Hapus pencarian", tint = Color(0xFF94A3B8))
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Hapus",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 },
                 singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("search_history_input"),
+                shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CyanAccent,
-                    unfocusedBorderColor = Color(0xFF334155),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                shape = RoundedCornerShape(12.dp)
+                    focusedContainerColor = SurfaceLightCard,
+                    unfocusedContainerColor = SurfaceLightCard,
+                    focusedBorderColor = PrimaryBlue,
+                    unfocusedBorderColor = SurfaceLightBorder
+                )
             )
         }
 
         // Filter Chips Row
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // All Filter
                 FilterChip(
                     selected = filter == null,
                     onClick = { viewModel.setHistoryFilter(null) },
-                    label = { Text("Semua") },
+                    label = { Text("Semua (${records.size})", fontSize = 12.sp, fontWeight = if (filter == null) FontWeight.Bold else FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = CyanAccent,
-                        selectedLabelColor = MidnightDark
+                        selectedContainerColor = PrimaryBlueBg,
+                        selectedLabelColor = PrimaryBlueDark,
+                        containerColor = SurfaceLightCard,
+                        labelColor = TextSecondary
                     ),
-                    modifier = Modifier.testTag("filter_all")
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filter == null,
+                        borderColor = if (filter == null) PrimaryBlue else SurfaceLightBorder
+                    ),
+                    shape = RoundedCornerShape(10.dp)
                 )
 
+                // Genuine Filter
+                val genuineCount = records.count { it.verdict == VerificationVerdict.ASLI }
                 FilterChip(
                     selected = filter == VerificationVerdict.ASLI,
                     onClick = { viewModel.setHistoryFilter(VerificationVerdict.ASLI) },
-                    label = { Text("Asli") },
+                    label = { Text("Cocok / Asli ($genuineCount)", fontSize = 12.sp, fontWeight = if (filter == VerificationVerdict.ASLI) FontWeight.Bold else FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = GenuineGreen,
-                        selectedLabelColor = MidnightDark
+                        selectedContainerColor = GenuineGreenBg,
+                        selectedLabelColor = GenuineGreenText,
+                        containerColor = SurfaceLightCard,
+                        labelColor = TextSecondary
                     ),
-                    modifier = Modifier.testTag("filter_asli")
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filter == VerificationVerdict.ASLI,
+                        borderColor = if (filter == VerificationVerdict.ASLI) GenuineGreen else SurfaceLightBorder
+                    ),
+                    shape = RoundedCornerShape(10.dp)
                 )
 
+                // Forged Filter
+                val forgedCount = records.count { it.verdict == VerificationVerdict.PALSU }
                 FilterChip(
                     selected = filter == VerificationVerdict.PALSU,
                     onClick = { viewModel.setHistoryFilter(VerificationVerdict.PALSU) },
-                    label = { Text("Palsu") },
+                    label = { Text("Beda / Palsu ($forgedCount)", fontSize = 12.sp, fontWeight = if (filter == VerificationVerdict.PALSU) FontWeight.Bold else FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ForgeryRed,
-                        selectedLabelColor = Color.White
+                        selectedContainerColor = ForgeryRedBg,
+                        selectedLabelColor = ForgeryRedText,
+                        containerColor = SurfaceLightCard,
+                        labelColor = TextSecondary
                     ),
-                    modifier = Modifier.testTag("filter_palsu")
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filter == VerificationVerdict.PALSU,
+                        borderColor = if (filter == VerificationVerdict.PALSU) ForgeryRed else SurfaceLightBorder
+                    ),
+                    shape = RoundedCornerShape(10.dp)
                 )
             }
         }
 
+        // List of Records
         if (filteredRecords.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 40.dp),
-                    contentAlignment = Alignment.Center
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                    )
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Icon(
                             imageVector = Icons.Default.History,
                             contentDescription = null,
-                            tint = Color(0xFF475569),
-                            modifier = Modifier.size(48.dp)
+                            tint = TextTertiary,
+                            modifier = Modifier.size(40.dp)
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "Tidak ada rekaman riwayat yang sesuai",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 14.sp
+                            text = if (searchQuery.isNotEmpty()) "Pencarian tidak ditemukan" else "Belum ada riwayat",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Hasil verifikasi yang Anda lakukan akan otomatis tersimpan rapi di sini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                 }
             }
         } else {
             items(filteredRecords) { record ->
-                HistoryDetailCard(
+                HistoryRecordItem(
                     record = record,
                     onClick = { selectedRecordForDetail = record },
                     onDelete = { viewModel.deleteRecord(record) }
@@ -244,84 +341,92 @@ fun HistoryScreen(
         }
     }
 
-    // Detail Dialog for past record
+    // Detail Bottom Sheet Modal
     selectedRecordForDetail?.let { record ->
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { selectedRecordForDetail = null },
-            title = {
-                Column(modifier = Modifier.fillMaxWidth()) {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfaceLightCard
+        ) {
+            val dateFormat = SimpleDateFormat("EEEE, dd MMMM yyyy HH:mm", Locale.getDefault())
+            val dateStr = dateFormat.format(Date(record.timestamp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = record.documentTitle,
+                        text = "Detail Riwayat Verifikasi",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimary
                     )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = record.signerName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8)
-                    )
+                    IconButton(onClick = { selectedRecordForDetail = null }) {
+                        Icon(Icons.Default.Close, contentDescription = "Tutup")
+                    }
                 }
-            },
-            text = {
-                Column(
+
+                VerdictBadge(verdict = record.verdict)
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SurfaceLightCardAlt)
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        VerdictBadge(verdict = record.verdict)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MidnightSurfaceVariant)
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "${record.apiSource} • ${record.latencyMs} ms",
-                                color = CyanAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                    Column {
+                        Text(
+                            text = "Skor Kemiripan:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "${record.confidenceScore.toInt()}%",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextPrimary
+                        )
                     }
 
-                    Spacer(Modifier.height(2.dp))
-                    BiometricsCard(
-                        biometrics = SignatureBiometrics(
-                            strokeContinuity = record.strokeContinuity,
-                            aspectProportionMatch = record.aspectProportionMatch,
-                            pixelDensityConsistency = record.pixelDensityConsistency,
-                            baselineSlope = record.baselineSlope,
-                            structuralSimilarity = record.structuralSimilarity,
-                            smoothnessScore = record.smoothnessScore,
-                            overallScore = record.confidence
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "Waktu Pemeriksaan:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
                         )
-                    )
+                        Text(
+                            text = dateStr,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedRecordForDetail = null }) {
-                    Text("Tutup", color = CyanAccent, fontWeight = FontWeight.Bold)
-                }
-            },
-            containerColor = MidnightSurface,
-            shape = RoundedCornerShape(20.dp)
-        )
+
+                BiometricsCard(biometrics = record.biometrics)
+
+                Spacer(Modifier.height(8.dp))
+            }
+        }
     }
 
-    // Clear confirmation dialog
+    // Clear All Confirmation Dialog
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Hapus Semua Riwayat?", color = Color.White) },
-            text = { Text("Semua data riwayat verifikasi akan dihapus secara permanen dari perangkat.", color = Color(0xFF94A3B8)) },
+            title = { Text("Hapus Semua Riwayat?", fontWeight = FontWeight.Bold) },
+            text = { Text("Tindakan ini akan menghapus seluruh catatan pemeriksaan tanda tangan. Tindakan tidak dapat dibatalkan.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -329,31 +434,48 @@ fun HistoryScreen(
                         showClearDialog = false
                     }
                 ) {
-                    Text("Hapus", color = ForgeryRed)
+                    Text("Ya, Hapus Semua", color = ForgeryRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
-                    Text("Batal", color = Color(0xFF94A3B8))
+                    Text("Batal")
                 }
             },
-            containerColor = MidnightSurface
+            containerColor = SurfaceLightCard
         )
     }
 }
 
 @Composable
-fun HistoryDetailCard(
+private fun HistoryRecordItem(
     record: VerificationRecord,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val dateStr = remember(record.timestamp) {
-        SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID")).format(Date(record.timestamp))
-    }
+    val dateFormat = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
+    val formattedDate = dateFormat.format(Date(record.timestamp))
 
-    val isAsli = record.verdict == VerificationVerdict.ASLI
-    val statusColor = if (isAsli) GenuineGreen else ForgeryRed
+    val (badgeBg, badgeBorder, badgeText, statusLabel) = when (record.verdict) {
+        VerificationVerdict.ASLI -> HistoryVerdictBadgeInfo(
+            GenuineGreenBg,
+            GenuineGreenBorder,
+            GenuineGreenText,
+            "Cocok"
+        )
+        VerificationVerdict.PALSU -> HistoryVerdictBadgeInfo(
+            ForgeryRedBg,
+            ForgeryRedBorder,
+            ForgeryRedText,
+            "Beda"
+        )
+        VerificationVerdict.MENCURIGAKAN -> HistoryVerdictBadgeInfo(
+            WarningAmberBg,
+            WarningAmberBorder,
+            WarningAmberText,
+            "Waspada"
+        )
+    }
 
     Card(
         modifier = Modifier
@@ -361,63 +483,75 @@ fun HistoryDetailCard(
             .clickable(onClick = onClick)
             .testTag("history_record_${record.id}"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.MidnightCardBg),
+        colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                listOf(statusColor.copy(alpha = 0.35f), Color(0x0D1E293B))
-            )
+            brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
         )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Header Row: Avatar + Title & Date + Delete action
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Biometric Monogram
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(statusColor.copy(alpha = 0.15f))
-                        .border(1.5.dp, statusColor, CircleShape),
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(badgeBg)
+                        .border(1.dp, badgeBorder, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    val initial = record.signerName.trim().take(1).uppercase().ifBlank { "S" }
                     Text(
-                        text = initial,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 16.sp,
-                        color = statusColor
+                        text = "${record.confidenceScore.toInt()}%",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = badgeText
                     )
                 }
 
                 Spacer(Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column {
                     Text(
-                        text = record.documentTitle,
-                        style = MaterialTheme.typography.titleMedium,
+                        text = record.documentTitle.ifBlank { "Verifikasi Tanda Tangan" },
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "${record.signerName} • $dateStr",
+                        text = formattedDate,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = TextSecondary
                     )
                 }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(badgeBg)
+                        .border(1.dp, badgeBorder, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = statusLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeText
+                    )
+                }
+
+                Spacer(Modifier.width(4.dp))
 
                 IconButton(
                     onClick = onDelete,
@@ -425,71 +559,19 @@ fun HistoryDetailCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Hapus Riwayat",
-                        tint = Color(0xFF64748B),
+                        contentDescription = "Hapus",
+                        tint = TextTertiary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
-
-            // Divider line subtle
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color(0xFF1E293B))
-            )
-
-            // Bottom Tier: Metrics Badge & Engine source + Verdict Badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    // Similarity pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CyanAccent.copy(alpha = 0.12f))
-                            .border(1.dp, CyanAccent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Kecocokan: ${record.confidence.toInt()}%",
-                            color = CyanAccent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    // Engine Source pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MidnightSurfaceVariant)
-                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = record.apiSource,
-                            color = Color(0xFFCBD5E1),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                VerdictBadge(verdict = record.verdict)
-            }
         }
     }
 }
+
+private data class HistoryVerdictBadgeInfo(
+    val first: Color,
+    val second: Color,
+    val third: Color,
+    val fourth: String
+)

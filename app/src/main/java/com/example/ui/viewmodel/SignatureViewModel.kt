@@ -5,19 +5,20 @@ import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.ApiSettings
-import com.example.data.model.ReferenceSpecimen
 import com.example.data.model.VerificationMode
 import com.example.data.model.VerificationRecord
 import com.example.data.model.VerificationVerdict
 import com.example.data.network.ApiResponse
 import com.example.data.repository.SignatureRepository
 import com.example.data.repository.VerificationProcessResult
+import com.example.util.ImageProcessorUtil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 sealed class VerificationState {
     object Idle : VerificationState()
@@ -26,6 +27,14 @@ sealed class VerificationState {
     data class Failed(val error: String) : VerificationState()
 }
 
+data class BatchSignatureItem(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String,
+    val bitmap: Bitmap,
+    val result: VerificationProcessResult? = null,
+    val isProcessing: Boolean = false
+)
+
 class SignatureViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SignatureRepository(application)
@@ -33,11 +42,8 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
     val allRecords: StateFlow<List<VerificationRecord>> = repository.getAllRecords()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allSpecimens: StateFlow<List<ReferenceSpecimen>> = repository.getAllSpecimens()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    // Verification Workflow State
-    private val _verificationMode = MutableStateFlow(VerificationMode.COMPARISON)
+    // Verification Workflow State (Default to direct API/AI standalone detection without vault)
+    private val _verificationMode = MutableStateFlow(VerificationMode.STANDALONE)
     val verificationMode: StateFlow<VerificationMode> = _verificationMode.asStateFlow()
 
     private val _sampleBitmap = MutableStateFlow<Bitmap?>(null)
@@ -45,9 +51,6 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _referenceBitmap = MutableStateFlow<Bitmap?>(null)
     val referenceBitmap: StateFlow<Bitmap?> = _referenceBitmap.asStateFlow()
-
-    private val _selectedReference = MutableStateFlow<ReferenceSpecimen?>(null)
-    val selectedReference: StateFlow<ReferenceSpecimen?> = _selectedReference.asStateFlow()
 
     private val _useExternalApi = MutableStateFlow(true)
     val useExternalApi: StateFlow<Boolean> = _useExternalApi.asStateFlow()
@@ -73,6 +76,16 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _historySearchQuery = MutableStateFlow("")
     val historySearchQuery: StateFlow<String> = _historySearchQuery.asStateFlow()
+
+    // Batch Verification State
+    private val _batchItems = MutableStateFlow<List<BatchSignatureItem>>(emptyList())
+    val batchItems: StateFlow<List<BatchSignatureItem>> = _batchItems.asStateFlow()
+
+    private val _isBatchProcessing = MutableStateFlow(false)
+    val isBatchProcessing: StateFlow<Boolean> = _isBatchProcessing.asStateFlow()
+
+    private val _batchProgress = MutableStateFlow(0 to 0)
+    val batchProgress: StateFlow<Pair<Int, Int>> = _batchProgress.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -100,15 +113,6 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setReferenceBitmap(bitmap: Bitmap?) {
         _referenceBitmap.value = bitmap
-        _selectedReference.value = null
-    }
-
-    fun selectReferenceSpecimen(specimen: ReferenceSpecimen) {
-        _selectedReference.value = specimen
-        viewModelScope.launch {
-            val bmp = repository.loadBitmapFromUri(specimen.imageUri)
-            _referenceBitmap.value = bmp
-        }
     }
 
     fun setUseExternalApi(use: Boolean) {
@@ -128,7 +132,6 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         _verificationState.value = VerificationState.Idle
         _sampleBitmap.value = null
         _referenceBitmap.value = null
-        _selectedReference.value = null
     }
 
     fun startVerification(
@@ -145,7 +148,7 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         val ref = _referenceBitmap.value
 
         if (mode == VerificationMode.COMPARISON && ref == null) {
-            _verificationState.value = VerificationState.Failed("Mode komparasi 1:1 membutuhkan tanda tangan referensi/spesimen.")
+            _verificationState.value = VerificationState.Failed("Mode komparasi 1:1 membutuhkan tanda tangan referensi pembanding.")
             return
         }
 
@@ -196,10 +199,18 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         repository.saveApiSettings(settings)
     }
 
-    fun testApiConnection() {
+    fun testApiConnection(endpointUrl: String? = null, authToken: String? = null) {
         viewModelScope.launch {
             _isTestingApi.value = true
             _apiTestStatus.value = "Menghubungi endpoint..."
+            if (endpointUrl != null) {
+                val current = _apiSettings.value.copy(
+                    endpointUrl = endpointUrl,
+                    authToken = authToken ?: ""
+                )
+                _apiSettings.value = current
+                repository.saveApiSettings(current)
+            }
             when (val res = repository.testApiConnection()) {
                 is ApiResponse.Success -> {
                     _apiTestStatus.value = "SUKSES: ${res.data} (${res.latencyMs} ms)"
@@ -246,33 +257,6 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun addReferenceSpecimen(
-        name: String,
-        role: String,
-        bitmap: Bitmap,
-        notes: String = "",
-        category: String = "Umum"
-    ) {
-        viewModelScope.launch {
-            val uri = repository.saveBitmapToInternalStorage(bitmap, "specimen")
-            repository.saveSpecimen(
-                ReferenceSpecimen(
-                    name = name,
-                    roleOrTitle = role,
-                    imageUri = uri,
-                    notes = notes,
-                    category = category
-                )
-            )
-        }
-    }
-
-    fun deleteSpecimen(specimen: ReferenceSpecimen) {
-        viewModelScope.launch {
-            repository.deleteSpecimen(specimen)
-        }
-    }
-
     fun deleteRecord(record: VerificationRecord) {
         viewModelScope.launch {
             repository.deleteRecord(record)
@@ -291,5 +275,84 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setHistorySearchQuery(query: String) {
         _historySearchQuery.value = query
+    }
+
+    fun addBatchBitmaps(items: List<Pair<String, Bitmap>>) {
+        val newItems = items.map { (label, bmp) ->
+            BatchSignatureItem(label = label, bitmap = bmp)
+        }
+        _batchItems.value = _batchItems.value + newItems
+    }
+
+    fun removeBatchItem(id: String) {
+        _batchItems.value = _batchItems.value.filterNot { it.id == id }
+    }
+
+    fun clearBatchItems() {
+        _batchItems.value = emptyList()
+        _batchProgress.value = 0 to 0
+    }
+
+    fun startBatchVerification(autoClean: Boolean) {
+        val currentList = _batchItems.value
+        if (currentList.isEmpty() || _isBatchProcessing.value) return
+
+        viewModelScope.launch {
+            _isBatchProcessing.value = true
+            val total = currentList.size
+            _batchProgress.value = 0 to total
+
+            for (index in currentList.indices) {
+                val target = _batchItems.value.getOrNull(index) ?: continue
+
+                _batchItems.value = _batchItems.value.map {
+                    if (it.id == target.id) it.copy(isProcessing = true) else it
+                }
+
+                val processedBitmap = if (autoClean) {
+                    ImageProcessorUtil.autoCleanAndEnhance(target.bitmap)
+                } else {
+                    target.bitmap
+                }
+
+                val result = repository.verifySignature(
+                    sampleBitmap = processedBitmap,
+                    referenceBitmap = null,
+                    mode = VerificationMode.STANDALONE,
+                    useExternalApi = _useExternalApi.value
+                )
+
+                val savedUri = repository.saveBitmapToInternalStorage(processedBitmap, "batch_sample")
+                repository.saveRecord(
+                    VerificationRecord(
+                        documentTitle = "Massal: ${target.label}",
+                        signerName = "Pemeriksaan Massal",
+                        verdict = result.verdict,
+                        confidence = result.confidence,
+                        mode = VerificationMode.STANDALONE,
+                        sampleImageUri = savedUri,
+                        referenceImageUri = null,
+                        apiSource = result.sourceLabel,
+                        latencyMs = result.latencyMs,
+                        notes = result.rawResponse ?: "",
+                        strokeContinuity = result.biometrics.strokeContinuity,
+                        aspectProportionMatch = result.biometrics.aspectProportionMatch,
+                        pixelDensityConsistency = result.biometrics.pixelDensityConsistency,
+                        baselineSlope = result.biometrics.baselineSlope,
+                        structuralSimilarity = result.biometrics.structuralSimilarity,
+                        smoothnessScore = result.biometrics.smoothnessScore
+                    )
+                )
+
+                _batchItems.value = _batchItems.value.map {
+                    if (it.id == target.id) {
+                        it.copy(bitmap = processedBitmap, result = result, isProcessing = false)
+                    } else it
+                }
+                _batchProgress.value = (index + 1) to total
+            }
+
+            _isBatchProcessing.value = false
+        }
     }
 }

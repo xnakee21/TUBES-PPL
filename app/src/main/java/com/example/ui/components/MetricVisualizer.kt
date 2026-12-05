@@ -2,12 +2,7 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,26 +51,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.SignatureBiometrics
 import com.example.data.model.VerificationVerdict
-import com.example.ui.theme.CardGlassGradient
-import com.example.ui.theme.CyanAccent
-import com.example.ui.theme.CyanAccentGlow
-import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ForgeryRed
 import com.example.ui.theme.ForgeryRedBg
-import com.example.ui.theme.ForgeryRedGlow
+import com.example.ui.theme.ForgeryRedBorder
+import com.example.ui.theme.ForgeryRedText
 import com.example.ui.theme.GenuineGreen
 import com.example.ui.theme.GenuineGreenBg
-import com.example.ui.theme.GenuineGreenGlow
-import com.example.ui.theme.MidnightCardBg
-import com.example.ui.theme.MidnightDark
-import com.example.ui.theme.MidnightSurface
-import com.example.ui.theme.MidnightSurfaceVariant
+import com.example.ui.theme.GenuineGreenBorder
+import com.example.ui.theme.GenuineGreenText
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueBg
+import com.example.ui.theme.PrimaryBlueBorder
+import com.example.ui.theme.SkyAccent
+import com.example.ui.theme.SurfaceLightBorder
+import com.example.ui.theme.SurfaceLightCard
+import com.example.ui.theme.SurfaceLightCardAlt
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.WarningAmberBg
+import com.example.ui.theme.WarningAmberBorder
+import com.example.ui.theme.WarningAmberText
 import kotlin.math.roundToInt
 
 fun Modifier.scannerCorners(
-    color: Color = CyanAccent,
+    color: Color = PrimaryBlue,
     length: Dp = 16.dp,
     stroke: Dp = 2.dp
 ): Modifier = this.drawBehind {
@@ -103,42 +103,6 @@ fun Modifier.scannerCorners(
 }
 
 @Composable
-fun BiometricScanline(
-    modifier: Modifier = Modifier,
-    scanlineColor: Color = CyanAccent
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "scanline_trans")
-    val offsetYRatio by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "scanline_y"
-    )
-
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.04f)
-                .align(Alignment.TopStart)
-                .offset(y = 160.dp * offsetYRatio)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            scanlineColor.copy(alpha = 0.8f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-    }
-}
-
-@Composable
 fun CircularConfidenceGauge(
     score: Float,
     verdict: VerificationVerdict,
@@ -146,22 +110,25 @@ fun CircularConfidenceGauge(
 ) {
     val animatedScore by animateFloatAsState(
         targetValue = score.coerceIn(0f, 100f),
-        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
         label = "score_counter"
     )
 
-    val (glowColor, trackBrush) = when (verdict) {
-        VerificationVerdict.ASLI -> Pair(
-            GenuineGreenGlow,
-            Brush.sweepGradient(listOf(CyanAccent, GenuineGreen, CyanAccent))
+    val (glowBg, trackBrush, textColor) = when (verdict) {
+        VerificationVerdict.ASLI -> Triple(
+            GenuineGreenBg,
+            Brush.sweepGradient(listOf(GenuineGreen, PrimaryBlue, GenuineGreen)),
+            GenuineGreenText
         )
-        VerificationVerdict.PALSU -> Pair(
-            ForgeryRedGlow,
-            Brush.sweepGradient(listOf(Color(0xFFFF5252), ForgeryRed, Color(0xFFFF7B00)))
+        VerificationVerdict.PALSU -> Triple(
+            ForgeryRedBg,
+            Brush.sweepGradient(listOf(ForgeryRed, Color(0xFFF97316), ForgeryRed)),
+            ForgeryRedText
         )
-        VerificationVerdict.MENCURIGAKAN -> Pair(
+        VerificationVerdict.MENCURIGAKAN -> Triple(
             WarningAmberBg,
-            Brush.sweepGradient(listOf(WarningAmber, Color(0xFFFBBF24), WarningAmber))
+            Brush.sweepGradient(listOf(WarningAmber, Color(0xFFFBBF24), WarningAmber)),
+            WarningAmberText
         )
     }
 
@@ -169,24 +136,24 @@ fun CircularConfidenceGauge(
         modifier = modifier.size(190.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Outer ambient glow ring
+        // Soft outer ambient circular background
         Box(
             modifier = Modifier
-                .size(175.dp)
+                .size(180.dp)
                 .clip(CircleShape)
-                .background(glowColor)
+                .background(glowBg)
         )
 
         // Radial gauge Canvas
-        androidx.compose.foundation.Canvas(modifier = Modifier.size(160.dp)) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(150.dp)) {
             val strokeWidth = 12.dp.toPx()
             val diameter = size.minDimension - strokeWidth
             val arcTopLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
             val arcSize = Size(diameter, diameter)
 
-            // Background Track
+            // Background Track (Crisp light gray track)
             drawArc(
-                color = Color(0x331E293B),
+                color = Color(0xFFE2E8F0),
                 startAngle = 135f,
                 sweepAngle = 270f,
                 useCenter = false,
@@ -213,31 +180,31 @@ fun CircularConfidenceGauge(
             Icon(
                 imageVector = Icons.Default.Security,
                 contentDescription = null,
-                tint = CyanAccent,
-                modifier = Modifier.size(20.dp)
+                tint = textColor,
+                modifier = Modifier.size(22.dp)
             )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = "${animatedScore.roundToInt()}",
                     fontSize = 38.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextPrimary
                 )
                 Text(
                     text = "%",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CyanAccent,
+                    color = textColor,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
             Text(
-                text = "SKOR AKURASI",
+                text = "SKOR KEMIRIPAN",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
-                color = Color(0xFF94A3B8)
+                color = TextTertiary
             )
         }
     }
@@ -251,24 +218,24 @@ fun VerdictBadge(
     val (bgColor, borderColor, textColor, icon, label) = when (verdict) {
         VerificationVerdict.ASLI -> Quintuple(
             GenuineGreenBg,
-            GenuineGreen,
-            GenuineGreen,
+            GenuineGreenBorder,
+            GenuineGreenText,
             Icons.Default.CheckCircle,
-            "TANDA TANGAN ASLI"
+            "TANDA TANGAN COCOK (ASLI)"
         )
         VerificationVerdict.PALSU -> Quintuple(
             ForgeryRedBg,
-            ForgeryRed,
-            ForgeryRed,
+            ForgeryRedBorder,
+            ForgeryRedText,
             Icons.Default.Dangerous,
-            "TANDA TANGAN PALSU"
+            "TERINDIKASI BERBEDA (PALSU)"
         )
         VerificationVerdict.MENCURIGAKAN -> Quintuple(
             WarningAmberBg,
-            WarningAmber,
-            WarningAmber,
+            WarningAmberBorder,
+            WarningAmberText,
             Icons.Default.Help,
-            "PERLU ANALISIS ULANG"
+            "PERLU PERIKSA KEMBALI"
         )
     }
 
@@ -276,8 +243,8 @@ fun VerdictBadge(
         modifier = modifier
             .clip(RoundedCornerShape(32.dp))
             .background(bgColor)
-            .border(1.5.dp, borderColor, RoundedCornerShape(32.dp))
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .border(1.dp, borderColor, RoundedCornerShape(32.dp))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -287,13 +254,13 @@ fun VerdictBadge(
             tint = textColor,
             modifier = Modifier.size(18.dp)
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = label,
             color = textColor,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
-            letterSpacing = 0.8.sp
+            letterSpacing = 0.5.sp
         )
     }
 }
@@ -307,22 +274,28 @@ fun MetricBar(
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = (value / 100f).coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
         label = "metric_anim"
     )
 
-    val (barGradient, statusChip) = when {
-        value >= 75f -> Pair(
-            Brush.horizontalGradient(listOf(CyanAccent, GenuineGreen)),
-            "Optimal"
+    val (barColor, statusChipBg, statusChipText, statusLabel) = when {
+        value >= 75f -> Quadruple(
+            GenuineGreen,
+            GenuineGreenBg,
+            GenuineGreenText,
+            "Sangat Baik"
         )
-        value >= 50f -> Pair(
-            Brush.horizontalGradient(listOf(WarningAmber, Color(0xFFFCD34D))),
-            "Waspada"
+        value >= 50f -> Quadruple(
+            WarningAmber,
+            WarningAmberBg,
+            WarningAmberText,
+            "Cukup"
         )
-        else -> Pair(
-            Brush.horizontalGradient(listOf(Color(0xFFFF3366), ForgeryRed)),
-            "Deviasi"
+        else -> Quadruple(
+            ForgeryRed,
+            ForgeryRedBg,
+            ForgeryRedText,
+            "Perbedaan Tinggi"
         )
     }
 
@@ -335,15 +308,16 @@ fun MetricBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (value >= 70) GenuineGreen else ForgeryRed)
+                        .background(barColor)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFE2E8F0),
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 13.sp
                 )
             }
@@ -352,14 +326,14 @@ fun MetricBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0x331E293B))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .background(statusChipBg)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = statusChip,
-                        fontSize = 10.sp,
+                        text = statusLabel,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (value >= 70) GenuineGreen else WarningAmber
+                        color = statusChipText
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -367,7 +341,7 @@ fun MetricBar(
                     text = displayValue,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 14.sp
                 )
             }
@@ -378,14 +352,14 @@ fun MetricBar(
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFF1E293B))
+                .background(Color(0xFFE2E8F0))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(animatedProgress)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(4.dp))
-                    .background(barGradient)
+                    .background(barColor)
             )
         }
     }
@@ -399,11 +373,12 @@ fun BiometricsCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MidnightCardBg),
-        border = CardDefaults.outlinedCardBorder().copy(brush = Brush.verticalGradient(listOf(Color(0x4000E5FF), Color(0x1A1E293B))))
+        colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = CardDefaults.outlinedCardBorder().copy(brush = Brush.verticalGradient(listOf(SurfaceLightBorder, SurfaceLightBorder)))
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -412,72 +387,83 @@ fun BiometricsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = null,
-                        tint = CyanAccent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Analisis Parameter Biometrik",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(PrimaryBlueBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Rincian Analisis Goresan",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Karakteristik tanda tangan yang diuji",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
                 }
-                Text(
-                    text = "6 Fitur Morfologi",
-                    fontSize = 11.sp,
-                    color = CyanAccent,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
 
             MetricBar(
-                label = "Kontinuitas & Kecepatan Goresan",
+                label = "Keutuhan & Alur Goresan",
                 value = biometrics.strokeContinuity
             )
 
             MetricBar(
-                label = "Kesesuaian Rasio Geometris",
+                label = "Proporsi Ukuran & Lebar",
                 value = biometrics.aspectProportionMatch
             )
 
             MetricBar(
-                label = "Distribusi Kerapatan Tinta",
+                label = "Kerapatan & Ketebalan Garis",
                 value = biometrics.pixelDensityConsistency
             )
 
             MetricBar(
-                label = "Kemiripan Struktural (SSIM/Jaccard)",
+                label = "Kecocokan Struktur Kurva",
                 value = biometrics.structuralSimilarity
             )
 
             MetricBar(
-                label = "Kelenturan (Smoothness vs Tremor)",
+                label = "Kestabilan Goresan (Smoothness)",
                 value = biometrics.smoothnessScore
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0F172A))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceLightCardAlt)
+                    .border(1.dp, SurfaceLightBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Kemiringan Garis Dasar (Baseline):",
+                    text = "Sudut Kemiringan Garis (Baseline):",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8)
+                    color = TextSecondary,
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "${biometrics.baselineSlope}°",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = CyanAccent
+                    color = PrimaryBlue
                 )
             }
         }
@@ -492,11 +478,12 @@ fun DiffVisualizer(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MidnightCardBg),
-        border = CardDefaults.outlinedCardBorder().copy(brush = Brush.verticalGradient(listOf(Color(0x3300E5FF), Color(0x1A1E293B))))
+        colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = CardDefaults.outlinedCardBorder().copy(brush = Brush.verticalGradient(listOf(SurfaceLightBorder, SurfaceLightBorder)))
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -504,38 +491,46 @@ fun DiffVisualizer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Peta Deviasi Visual (Diff Heatmap)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+                Column {
+                    Text(
+                        text = "Visualisasi Perbedaan",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Tumpukan tanda tangan sampel vs referensi",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0x3300E5FF))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PrimaryBlueBg)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    Text("Superimpose", fontSize = 10.sp, color = CyanAccent, fontWeight = FontWeight.Bold)
+                    Text("Perbandingan", fontSize = 11.sp, color = PrimaryBlue, fontWeight = FontWeight.Bold)
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
             Box(
                 modifier = Modifier
-                    .size(210.dp)
+                    .fillMaxWidth()
+                    .height(180.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF0A0F1D))
-                    .scannerCorners(CyanAccent, 20.dp, 2.dp)
-                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp)),
+                    .background(Color(0xFFFAFAFA))
+                    .border(1.dp, SurfaceLightBorder, RoundedCornerShape(16.dp))
+                    .padding(8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     bitmap = diffBitmap.asImageBitmap(),
                     contentDescription = "Peta perbedaan tanda tangan",
-                    modifier = Modifier.size(190.dp)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -547,9 +542,9 @@ fun DiffVisualizer(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LegendItem(color = CyanAccent, label = "Cocok (Asli)")
-                LegendItem(color = ForgeryRed, label = "Deviasi (Palsu)")
-                LegendItem(color = Color(0xFF3B82F6), label = "Referensi")
+                LegendItem(color = GenuineGreen, label = "Cocok / Identik")
+                LegendItem(color = ForgeryRed, label = "Goresan Berbeda")
+                LegendItem(color = PrimaryBlue, label = "Garis Referensi")
             }
         }
     }
@@ -569,7 +564,7 @@ private fun LegendItem(color: Color, label: String) {
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            color = Color(0xFFCBD5E1)
+            color = TextSecondary
         )
     }
 }
@@ -580,4 +575,11 @@ private data class Quintuple<A, B, C, D, E>(
     val third: C,
     val fourth: D,
     val fifth: E
+)
+
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
 )

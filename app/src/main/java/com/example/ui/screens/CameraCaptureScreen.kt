@@ -16,7 +16,6 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,9 +69,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.example.ui.theme.CyanAccent
-import com.example.ui.theme.MidnightDark
-import com.example.ui.theme.MidnightSurface
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueBg
+import com.example.ui.theme.PrimaryBlueDark
+import com.example.ui.theme.SurfaceLightBg
+import com.example.ui.theme.SurfaceLightBorder
+import com.example.ui.theme.SurfaceLightCard
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
 import java.util.concurrent.Executors
 
 @Composable
@@ -130,7 +134,7 @@ private fun CameraPermissionDeniedView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MidnightDark)
+            .background(SurfaceLightBg)
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -143,14 +147,14 @@ private fun CameraPermissionDeniedView(
                 modifier = Modifier
                     .size(72.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1E293B))
-                    .border(1.5.dp, CyanAccent, CircleShape),
+                    .background(PrimaryBlueBg)
+                    .border(1.5.dp, PrimaryBlue, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.PhotoCamera,
                     contentDescription = null,
-                    tint = CyanAccent,
+                    tint = PrimaryBlue,
                     modifier = Modifier.size(36.dp)
                 )
             }
@@ -159,14 +163,14 @@ private fun CameraPermissionDeniedView(
                 text = "Izin Kamera Diperlukan",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = TextPrimary
             )
 
             Text(
-                text = "Aplikasi Signature memerlukan akses kamera untuk mengambil foto fisik tanda tangan dari dokumen, kwitansi, atau kertas formulir.",
+                text = "Aplikasi Signature memerlukan akses kamera untuk mengambil foto fisik tanda tangan dari dokumen, kuitansi, atau surat resmi.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
-                color = Color(0xFF94A3B8)
+                color = TextSecondary
             )
 
             Spacer(Modifier.height(8.dp))
@@ -174,8 +178,8 @@ private fun CameraPermissionDeniedView(
             Button(
                 onClick = onRequestPermission,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = CyanAccent,
-                    contentColor = MidnightDark
+                    containerColor = PrimaryBlue,
+                    contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -193,7 +197,7 @@ private fun CameraPermissionDeniedView(
                     .fillMaxWidth()
                     .height(50.dp)
             ) {
-                Text("Batal")
+                Text("Batal", color = TextSecondary)
             }
         }
     }
@@ -218,7 +222,6 @@ private fun CameraPreviewAndCaptureView(
     var isFlashOn by remember { mutableStateOf(false) }
     var isCapturing by remember { mutableStateOf(false) }
 
-    // Preview of captured bitmap before confirmation
     var capturedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(lensFacing) {
@@ -292,18 +295,17 @@ private fun CameraPreviewAndCaptureView(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Viewfinder Guide Overlay for Signatures
+            // Viewfinder Guide Overlay
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val boxWidth = maxWidth * 0.85f
                 val boxHeight = maxHeight * 0.32f
 
-                // Top, bottom, left, right dimmed masks
                 Column(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .background(Color(0x99000000))
+                            .background(Color(0x88000000))
                     )
                     Row(
                         modifier = Modifier
@@ -315,22 +317,22 @@ private fun CameraPreviewAndCaptureView(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(boxHeight)
-                                .background(Color(0x99000000))
+                                .background(Color(0x88000000))
                         )
 
                         // Central Viewfinder Box
                         Box(
                             modifier = Modifier
                                 .size(width = boxWidth, height = boxHeight)
-                                .border(2.dp, CyanAccent, RoundedCornerShape(16.dp)),
+                                .border(2.5.dp, Color.White, RoundedCornerShape(16.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             // Baseline guide line
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.9f)
-                                    .height(1.dp)
-                                    .background(CyanAccent.copy(alpha = 0.4f))
+                                    .height(1.5.dp)
+                                    .background(Color.White.copy(alpha = 0.5f))
                             )
                         }
 
@@ -338,22 +340,21 @@ private fun CameraPreviewAndCaptureView(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(boxHeight)
-                                .background(Color(0x99000000))
+                                .background(Color(0x88000000))
                         )
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1.3f)
-                            .background(Color(0x99000000))
+                            .background(Color(0x88000000))
                     )
                 }
 
-                // Text Instruction inside guide
                 Text(
-                    text = "Arahkan tanda tangan di dalam kotak",
+                    text = "Arahkan tanda tangan ke dalam bingkai",
                     style = MaterialTheme.typography.bodySmall,
-                    color = CyanAccent,
+                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -365,7 +366,7 @@ private fun CameraPreviewAndCaptureView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 40.dp, start = 16.dp, end = 16.dp),
+                    .padding(top = 44.dp, start = 16.dp, end = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -387,7 +388,6 @@ private fun CameraPreviewAndCaptureView(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Flash / Torch toggle
                     IconButton(
                         onClick = {
                             camera?.let { cam ->
@@ -406,11 +406,10 @@ private fun CameraPreviewAndCaptureView(
                         Icon(
                             imageVector = if (isFlashOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
                             contentDescription = "Flash",
-                            tint = if (isFlashOn) CyanAccent else Color.White
+                            tint = if (isFlashOn) Color(0xFFFBBF24) else Color.White
                         )
                     }
 
-                    // Flip camera
                     IconButton(
                         onClick = {
                             lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
@@ -429,7 +428,7 @@ private fun CameraPreviewAndCaptureView(
                 }
             }
 
-            // Bottom Shutter Controls
+            // Shutter Button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -438,15 +437,14 @@ private fun CameraPreviewAndCaptureView(
                 contentAlignment = Alignment.Center
             ) {
                 if (isCapturing) {
-                    CircularProgressIndicator(color = CyanAccent, modifier = Modifier.size(64.dp))
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(64.dp))
                 } else {
-                    // Shutter Button
                     Box(
                         modifier = Modifier
                             .size(76.dp)
                             .clip(CircleShape)
-                            .background(CyanAccent.copy(alpha = 0.25f))
-                            .border(3.dp, CyanAccent, CircleShape)
+                            .background(Color.White.copy(alpha = 0.25f))
+                            .border(3.dp, Color.White, CircleShape)
                             .padding(6.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -478,7 +476,7 @@ private fun CameraPreviewAndCaptureView(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color.White,
-                                contentColor = MidnightDark
+                                contentColor = PrimaryBlue
                             ),
                             shape = CircleShape,
                             modifier = Modifier
@@ -489,11 +487,11 @@ private fun CameraPreviewAndCaptureView(
                 }
             }
         } else {
-            // Captured Photo Preview & Confirmation
+            // Captured Photo Preview & Confirmation (Clean light card sheet)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MidnightDark)
+                    .background(SurfaceLightBg)
                     .padding(20.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -501,7 +499,7 @@ private fun CameraPreviewAndCaptureView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 20.dp),
+                        .padding(top = 24.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -509,11 +507,11 @@ private fun CameraPreviewAndCaptureView(
                         text = "Konfirmasi Foto Tanda Tangan",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimary
                     )
 
                     IconButton(onClick = { capturedPreviewBitmap = null }) {
-                        Icon(Icons.Default.Close, contentDescription = "Batal", tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = "Batal", tint = TextSecondary)
                     }
                 }
 
@@ -521,10 +519,10 @@ private fun CameraPreviewAndCaptureView(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black)
-                        .border(1.5.dp, CyanAccent, RoundedCornerShape(16.dp)),
+                        .height(300.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White)
+                        .border(1.5.dp, SurfaceLightBorder, RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -537,9 +535,9 @@ private fun CameraPreviewAndCaptureView(
                 }
 
                 Text(
-                    text = "Pastikan goresan tinta tanda tangan terlihat jelas dan tidak buram.",
+                    text = "Pastikan goresan tinta tanda tangan terlihat jelas, fokus, dan tidak terpotong.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8),
+                    color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
 
@@ -551,15 +549,15 @@ private fun CameraPreviewAndCaptureView(
                 ) {
                     OutlinedButton(
                         onClick = { capturedPreviewBitmap = null },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
                             .testTag("retake_photo_btn")
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = TextSecondary)
                         Spacer(Modifier.width(6.dp))
-                        Text("Foto Ulang")
+                        Text("Foto Ulang", color = TextPrimary)
                     }
 
                     Button(
@@ -567,10 +565,10 @@ private fun CameraPreviewAndCaptureView(
                             capturedPreviewBitmap?.let { onPhotoCaptured(it) }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = CyanAccent,
-                            contentColor = MidnightDark
+                            containerColor = PrimaryBlue,
+                            contentColor = Color.White
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)

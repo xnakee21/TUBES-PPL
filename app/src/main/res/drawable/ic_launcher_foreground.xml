@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/signature_logo_1793510593633"
+        android:drawable="@drawable/signature_app_icon_1795765271083"
         android:gravity="center" />
 </layer-list>

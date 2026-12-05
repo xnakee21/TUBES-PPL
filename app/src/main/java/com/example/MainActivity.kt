@@ -6,25 +6,22 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -42,31 +39,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ResultScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.SpecimenBankScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.VerifyScreen
-import com.example.ui.theme.CyanAccent
-import com.example.ui.theme.MidnightDark
-import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueBg
+import com.example.ui.theme.SurfaceLightBg
+import com.example.ui.theme.SurfaceLightBorder
+import com.example.ui.theme.SurfaceLightCard
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextTertiary
 import com.example.ui.viewmodel.SignatureViewModel
+
+import com.example.ui.screens.BatchVerifyScreen
+import com.example.ui.screens.SignaturePracticeScreen
 
 enum class AppScreen {
     HOME,
     VERIFY,
     RESULT,
     HISTORY,
-    SPECIMENS,
-    SETTINGS
+    SETTINGS,
+    BATCH_VERIFY,
+    PRACTICE
 }
 
 data class NavItem(
@@ -111,6 +118,8 @@ fun SignatureApp(viewModel: SignatureViewModel) {
         BackHandler(enabled = currentScreen != AppScreen.HOME) {
             currentScreen = when (currentScreen) {
                 AppScreen.RESULT -> AppScreen.VERIFY
+                AppScreen.BATCH_VERIFY -> AppScreen.HOME
+                AppScreen.PRACTICE -> AppScreen.HOME
                 AppScreen.SETTINGS -> previousScreen
                 else -> AppScreen.HOME
             }
@@ -120,7 +129,6 @@ fun SignatureApp(viewModel: SignatureViewModel) {
             NavItem(AppScreen.HOME, "Beranda", Icons.Default.Home, "nav_home"),
             NavItem(AppScreen.VERIFY, "Verifikasi", Icons.Default.VerifiedUser, "nav_verify"),
             NavItem(AppScreen.HISTORY, "Riwayat", Icons.Default.History, "nav_history"),
-            NavItem(AppScreen.SPECIMENS, "Spesimen", Icons.Default.FolderShared, "nav_specimens"),
             NavItem(AppScreen.SETTINGS, "Pengaturan", Icons.Default.Settings, "nav_settings")
         )
 
@@ -128,14 +136,13 @@ fun SignatureApp(viewModel: SignatureViewModel) {
             AppScreen.HOME,
             AppScreen.VERIFY,
             AppScreen.HISTORY,
-            AppScreen.SPECIMENS,
             AppScreen.SETTINGS
         )
 
         Scaffold(
             modifier = Modifier
-                .fillMaxSize()
-                .background(MidnightDark),
+                .fillMaxSize(),
+            containerColor = SurfaceLightBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (showBottomBar) {
@@ -143,22 +150,17 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         NavigationBar(
-                            containerColor = com.example.ui.theme.MidnightCardBg,
-                            contentColor = Color.White,
-                            tonalElevation = 0.dp,
+                            containerColor = SurfaceLightCard,
+                            contentColor = TextPrimary,
+                            tonalElevation = 2.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                                .border(
-                                    1.dp,
-                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        listOf(Color(0x4000E5FF), Color(0x2038BDF8), Color(0x4000E5FF))
-                                    ),
-                                    androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
-                                )
+                                .shadow(8.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x1A0F172A), spotColor = Color(0x140F172A))
+                                .clip(RoundedCornerShape(24.dp))
+                                .border(1.dp, SurfaceLightBorder, RoundedCornerShape(24.dp))
                                 .testTag("main_navigation_bar")
                         ) {
                             navItems.forEach { item ->
@@ -176,16 +178,16 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                                     label = {
                                         Text(
                                             text = item.title,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MidnightDark,
-                                        selectedTextColor = CyanAccent,
-                                        indicatorColor = CyanAccent,
-                                        unselectedIconColor = Color(0xFF64748B),
-                                        unselectedTextColor = Color(0xFF64748B)
+                                        selectedIconColor = PrimaryBlue,
+                                        selectedTextColor = PrimaryBlue,
+                                        indicatorColor = PrimaryBlueBg,
+                                        unselectedIconColor = TextTertiary,
+                                        unselectedTextColor = TextTertiary
                                     ),
                                     modifier = Modifier.testTag(item.testTag)
                                 )
@@ -199,7 +201,12 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                 targetState = currentScreen,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                        )
+                    ),
                 label = "screen_transition"
             ) { screen ->
                 when (screen) {
@@ -208,10 +215,11 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                             viewModel = viewModel,
                             onNavigateToVerify = { navigateTo(AppScreen.VERIFY) },
                             onNavigateToHistory = { navigateTo(AppScreen.HISTORY) },
-                            onNavigateToSpecimens = { navigateTo(AppScreen.SPECIMENS) },
                             onNavigateToSettings = { navigateTo(AppScreen.SETTINGS) },
+                            onNavigateToBatchVerify = { navigateTo(AppScreen.BATCH_VERIFY) },
+                            onNavigateToPractice = { navigateTo(AppScreen.PRACTICE) },
                             onReplaySplash = { showSplash = true },
-                            onSelectRecord = { record ->
+                            onSelectRecord = { _ ->
                                 navigateTo(AppScreen.HISTORY)
                             }
                         )
@@ -244,16 +252,6 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                         HistoryScreen(viewModel = viewModel)
                     }
 
-                    AppScreen.SPECIMENS -> {
-                        SpecimenBankScreen(
-                            viewModel = viewModel,
-                            onUseSpecimenForVerify = { specimen ->
-                                viewModel.selectReferenceSpecimen(specimen)
-                                navigateTo(AppScreen.VERIFY)
-                            }
-                        )
-                    }
-
                     AppScreen.SETTINGS -> {
                         SettingsScreen(
                             viewModel = viewModel,
@@ -261,6 +259,24 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                                 navigateTo(previousScreen)
                             },
                             onReplaySplash = { showSplash = true }
+                        )
+                    }
+
+                    AppScreen.BATCH_VERIFY -> {
+                        BatchVerifyScreen(
+                            viewModel = viewModel,
+                            onBack = {
+                                navigateTo(AppScreen.HOME)
+                            }
+                        )
+                    }
+
+                    AppScreen.PRACTICE -> {
+                        SignaturePracticeScreen(
+                            viewModel = viewModel,
+                            onBack = {
+                                navigateTo(AppScreen.HOME)
+                            }
                         )
                     }
                 }

@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,19 +43,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.CyanAccent
-import com.example.ui.theme.MidnightDark
-import com.example.ui.theme.MidnightSurfaceVariant
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueBg
+import com.example.ui.theme.SurfaceLightBorder
+import com.example.ui.theme.SurfaceLightCard
+import com.example.ui.theme.SurfaceLightCardAlt
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
 
 data class PathPoint(val offset: Offset)
-data class DrawnPath(val points: List<PathPoint>, val strokeWidth: Float = 6f)
+data class DrawnPath(
+    val points: List<PathPoint>,
+    val strokeWidth: Float = 6f,
+    val color: Color = Color.Black
+)
 
 @Composable
 fun SignatureCanvas(
@@ -62,26 +75,55 @@ fun SignatureCanvas(
     val paths = remember { mutableStateListOf<DrawnPath>() }
     var currentPathPoints by remember { mutableStateOf<List<PathPoint>>(emptyList()) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var selectedInkColor by remember { mutableStateOf(Color(0xFF0F172A)) } // Classic dark ink
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MidnightDark, RoundedCornerShape(16.dp))
-            .padding(16.dp),
+            .clip(RoundedCornerShape(20.dp))
+            .background(SurfaceLightCard)
+            .border(1.dp, SurfaceLightBorder, RoundedCornerShape(20.dp))
+            .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Goreskan Tanda Tangan",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(PrimaryBlueBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Create,
+                        contentDescription = null,
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Kanvas Tanda Tangan",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Goreskan tanda tangan dengan jari atau stylus",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = {
                         if (paths.isNotEmpty()) paths.removeAt(paths.size - 1)
@@ -89,9 +131,7 @@ fun SignatureCanvas(
                     enabled = paths.isNotEmpty(),
                     modifier = Modifier.testTag("undo_stroke_button")
                 ) {
-                    Icon(Icons.Default.Undo, contentDescription = "Batal goresan terakhir")
-                    Spacer(Modifier.width(4.dp))
-                    Text("Undo", fontSize = 12.sp)
+                    Icon(Icons.Default.Undo, contentDescription = "Undo", modifier = Modifier.size(16.dp))
                 }
 
                 OutlinedButton(
@@ -99,27 +139,81 @@ fun SignatureCanvas(
                         paths.clear()
                         currentPathPoints = emptyList()
                     },
+                    enabled = paths.isNotEmpty() || currentPathPoints.isNotEmpty(),
                     modifier = Modifier.testTag("clear_canvas_button")
                 ) {
-                    Icon(Icons.Default.Clear, contentDescription = "Hapus semua goresan")
-                    Spacer(Modifier.width(4.dp))
-                    Text("Hapus", fontSize = 12.sp)
+                    Icon(Icons.Default.Clear, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Drawing Surface
+        // Ink Selector Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Warna Tinta:",
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    fontWeight = FontWeight.Medium
+                )
+
+                // Black Ink Option
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF0F172A))
+                        .border(
+                            2.dp,
+                            if (selectedInkColor == Color(0xFF0F172A)) PrimaryBlue else Color.Transparent,
+                            CircleShape
+                        )
+                        .clickable { selectedInkColor = Color(0xFF0F172A) }
+                )
+
+                // Blue Pen Ink Option
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1E40AF))
+                        .border(
+                            2.dp,
+                            if (selectedInkColor == Color(0xFF1E40AF)) PrimaryBlue else Color.Transparent,
+                            CircleShape
+                        )
+                        .clickable { selectedInkColor = Color(0xFF1E40AF) }
+                )
+            }
+
+            Text(
+                text = "${paths.size} goresan",
+                fontSize = 11.sp,
+                color = TextTertiary
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Drawing Paper Surface
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(240.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0F172A))
-                .border(1.5.dp, CyanAccent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .height(230.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFFFCFDFD))
+                .border(1.5.dp, SurfaceLightBorder, RoundedCornerShape(16.dp))
                 .onSizeChanged { canvasSize = it }
-                .pointerInput(Unit) {
+                .pointerInput(selectedInkColor) {
                     detectDragGestures(
                         onDragStart = { offset ->
                             currentPathPoints = listOf(PathPoint(offset))
@@ -130,7 +224,7 @@ fun SignatureCanvas(
                         },
                         onDragEnd = {
                             if (currentPathPoints.isNotEmpty()) {
-                                paths.add(DrawnPath(currentPathPoints))
+                                paths.add(DrawnPath(currentPathPoints, 6f, selectedInkColor))
                                 currentPathPoints = emptyList()
                             }
                         },
@@ -141,13 +235,14 @@ fun SignatureCanvas(
                 }
         ) {
             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                // Subtle baseline guide line
-                val baselineY = size.height * 0.75f
+                // Subtle document baseline guide line
+                val baselineY = size.height * 0.72f
                 drawLine(
-                    color = Color(0x3300E5FF),
+                    color = Color(0xFFCBD5E1),
                     start = Offset(24f, baselineY),
                     end = Offset(size.width - 24f, baselineY),
-                    strokeWidth = 2f
+                    strokeWidth = 1.5f,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 12f))
                 )
 
                 // Render saved paths
@@ -160,7 +255,7 @@ fun SignatureCanvas(
                         }
                         drawPath(
                             path = path,
-                            color = Color(0xFF00E5FF),
+                            color = drawnPath.color,
                             style = androidx.compose.ui.graphics.drawscope.Stroke(
                                 width = drawnPath.strokeWidth,
                                 cap = androidx.compose.ui.graphics.StrokeCap.Round,
@@ -179,7 +274,7 @@ fun SignatureCanvas(
                     }
                     drawPath(
                         path = path,
-                        color = Color(0xFF38BDF8),
+                        color = selectedInkColor,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(
                             width = 6f,
                             cap = androidx.compose.ui.graphics.StrokeCap.Round,
@@ -187,24 +282,32 @@ fun SignatureCanvas(
                         )
                     )
                 }
-
-                if (paths.isEmpty() && currentPathPoints.isEmpty()) {
-                    // Empty state watermark hint
-                }
             }
 
             if (paths.isEmpty() && currentPathPoints.isEmpty()) {
-                Text(
-                    text = "Gunakan jari atau stylus untuk menandatangani di sini",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF64748B),
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Create,
+                        contentDescription = null,
+                        tint = Color(0xFFCBD5E1),
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Tulis tanda tangan di area putih ini",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextTertiary
+                    )
+                }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(18.dp))
 
+        // Action Buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -216,7 +319,7 @@ fun SignatureCanvas(
                     .height(48.dp)
                     .testTag("cancel_drawing_button")
             ) {
-                Text("Batal")
+                Text("Batal", color = TextSecondary)
             }
 
             Button(
@@ -227,15 +330,18 @@ fun SignatureCanvas(
                     }
                 },
                 enabled = paths.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = MidnightDark),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryBlue,
+                    contentColor = Color.White
+                ),
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.4f)
                     .height(48.dp)
                     .testTag("confirm_signature_button")
             ) {
-                Icon(Icons.Default.Check, contentDescription = null)
+                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Gunakan Tanda Tangan")
+                Text("Gunakan Tanda Tangan", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -244,7 +350,7 @@ fun SignatureCanvas(
 private fun exportPathsToBitmap(paths: List<DrawnPath>, width: Int, height: Int): Bitmap {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    // Dark ink on pure white background for ML models and image processing pipelines
+    // Clean pure white background for ML models and image processing pipelines
     canvas.drawColor(android.graphics.Color.WHITE)
 
     val paint = Paint().apply {

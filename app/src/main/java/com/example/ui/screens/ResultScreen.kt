@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,15 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Dangerous
+import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
-import com.example.data.model.InspectionProfile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,18 +42,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,19 +57,27 @@ import com.example.ui.components.BiometricsCard
 import com.example.ui.components.CircularConfidenceGauge
 import com.example.ui.components.DiffVisualizer
 import com.example.ui.components.VerdictBadge
-import com.example.ui.components.scannerCorners
-import com.example.ui.theme.CyanAccent
 import com.example.ui.theme.ForgeryRed
 import com.example.ui.theme.ForgeryRedBg
+import com.example.ui.theme.ForgeryRedBorder
+import com.example.ui.theme.ForgeryRedText
 import com.example.ui.theme.GenuineGreen
 import com.example.ui.theme.GenuineGreenBg
-import com.example.ui.theme.MidnightCardBg
-import com.example.ui.theme.MidnightDark
-import com.example.ui.theme.MidnightSurface
-import com.example.ui.theme.MidnightSurfaceVariant
-import com.example.ui.theme.PrimaryCyberGradient
+import com.example.ui.theme.GenuineGreenBorder
+import com.example.ui.theme.GenuineGreenText
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueBg
+import com.example.ui.theme.SurfaceLightBg
+import com.example.ui.theme.SurfaceLightBorder
+import com.example.ui.theme.SurfaceLightCard
+import com.example.ui.theme.SurfaceLightCardAlt
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.WarningAmberBg
+import com.example.ui.theme.WarningAmberBorder
+import com.example.ui.theme.WarningAmberText
 import com.example.ui.viewmodel.SignatureViewModel
 import com.example.ui.viewmodel.VerificationState
 
@@ -94,23 +93,21 @@ fun ResultScreen(
     val sampleBitmap by viewModel.sampleBitmap.collectAsState()
     val referenceBitmap by viewModel.referenceBitmap.collectAsState()
 
-    var showRawResponse by remember { mutableStateOf(false) }
-
     val completedResult = (verificationState as? VerificationState.Completed)?.result
 
     if (completedResult == null) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(MidnightDark),
+                .background(SurfaceLightBg),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Tidak ada data hasil verifikasi aktif", color = Color(0xFF94A3B8))
+                Text("Tidak ada data hasil verifikasi aktif", color = TextSecondary)
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = onBackToHome,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = MidnightDark)
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                 ) {
                     Text("Kembali ke Beranda", fontWeight = FontWeight.Bold)
                 }
@@ -120,21 +117,39 @@ fun ResultScreen(
     }
 
     val verdict = completedResult.verdict
-    val (verdictColor, verdictBgColor, verdictText) = when (verdict) {
-        VerificationVerdict.ASLI -> Triple(GenuineGreen, GenuineGreenBg, "TANDA TANGAN ASLI")
-        VerificationVerdict.PALSU -> Triple(ForgeryRed, ForgeryRedBg, "TANDA TANGAN PALSU")
-        VerificationVerdict.MENCURIGAKAN -> Triple(WarningAmber, WarningAmberBg, "PERLU ANALISIS ULANG")
+    val (verdictColor, verdictBgColor, verdictBorder, verdictText, verdictDesc) = when (verdict) {
+        VerificationVerdict.ASLI -> Quintuple(
+            GenuineGreenText,
+            GenuineGreenBg,
+            GenuineGreenBorder,
+            "Tanda Tangan Cocok (Asli)",
+            "Karakteristik alur goresan, kontinuitas garis, dan rasio proporsi sangat konsisten dengan tanda tangan referensi asli."
+        )
+        VerificationVerdict.PALSU -> Quintuple(
+            ForgeryRedText,
+            ForgeryRedBg,
+            ForgeryRedBorder,
+            "Terindikasi Berbeda (Palsu)",
+            "Ditemukan deviasi signifikan pada pola kurvatur, kemiringan baseline, dan variasi ketebalan garis dibandingkan pola tanda tangan asli."
+        )
+        VerificationVerdict.MENCURIGAKAN -> Quintuple(
+            WarningAmberText,
+            WarningAmberBg,
+            WarningAmberBorder,
+            "Perlu Diperiksa Ulang",
+            "Tingkat kemiripan berada di ambang batas keraguan. Disarankan mengambil foto ulang dengan pencahayaan lebih terang."
+        )
     }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MidnightDark)
+            .background(SurfaceLightBg)
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(top = 20.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top Bar
+        // Top Navigation Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -145,278 +160,193 @@ fun ResultScreen(
                     IconButton(
                         onClick = onBackToHome,
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(MidnightSurfaceVariant)
-                            .border(1.dp, Color(0xFF334155), CircleShape)
-                            .testTag("result_back_button")
+                            .background(SurfaceLightCard)
+                            .border(1.dp, SurfaceLightBorder, CircleShape)
                     ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Kembali",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Hasil Analisis Forensik",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            text = "Hasil Pemeriksaan",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextPrimary
                         )
                         Text(
-                            text = "Sertifikat Verifikasi Biometrik AI",
+                            text = "Laporan analisis biometrik tanda tangan",
                             style = MaterialTheme.typography.bodySmall,
-                            color = CyanAccent
+                            color = TextSecondary
                         )
                     }
                 }
 
                 IconButton(
                     onClick = {
-                        val shareText = """
-                            *Sertifikat Verifikasi Tanda Tangan - Signature App*
-                            Keputusan: ${completedResult.verdict.labelIndo}
-                            Skor Akurasi / Kemiripan: ${completedResult.confidence.toInt()}%
-                            Engine Pemroses: ${completedResult.sourceLabel}
-                            Waktu Komputasi: ${completedResult.latencyMs} ms
-                        """.trimIndent()
-                        val sendIntent = Intent().apply {
-                            action = Intent.ACTION_SEND
-                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Hasil Verifikasi Tanda Tangan (Signature App):\n" +
+                                        "Status: $verdictText\n" +
+                                        "Skor Kemiripan: ${completedResult.confidenceScore.toInt()}%\n" +
+                                        "Keterangan: $verdictDesc"
+                            )
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, "Bagikan Hasil Verifikasi"))
+                        context.startActivity(Intent.createChooser(shareIntent, "Bagikan Hasil Verifikasi"))
                     },
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(MidnightSurfaceVariant)
-                        .border(1.dp, Color(0xFF334155), CircleShape)
+                        .background(SurfaceLightCard)
+                        .border(1.dp, SurfaceLightBorder, CircleShape)
                         .testTag("share_result_button")
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = "Bagikan", tint = CyanAccent)
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Bagikan",
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
 
-        // Hero Biometric Certificate Card
+        // Main Result Overview Card (Gauge & Verdict)
         item {
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(
-                        1.5.dp,
-                        Brush.verticalGradient(listOf(verdictColor.copy(alpha = 0.8f), Color(0x221E293B))),
-                        RoundedCornerShape(24.dp)
-                    ),
-                colors = CardDefaults.cardColors(containerColor = MidnightCardBg)
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                )
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Circular Radial Gauge
+                    // Circular Confidence Gauge
                     CircularConfidenceGauge(
-                        score = completedResult.confidence,
-                        verdict = completedResult.verdict
+                        score = completedResult.confidenceScore,
+                        verdict = verdict
                     )
 
                     Spacer(Modifier.height(18.dp))
 
-                    VerdictBadge(verdict = completedResult.verdict)
+                    // Verdict Badge
+                    VerdictBadge(verdict = verdict)
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(14.dp))
 
+                    // Human Friendly Description
                     Text(
-                        text = if (verdict == VerificationVerdict.ASLI) {
-                            "Pola stroke dan morfologi tanda tangan selaras dengan spesimen otentik"
-                        } else {
-                            "Terdeteksi getaran ragu (hesitation tremor) dan deviasi struktur goresan"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1),
+                        text = verdictDesc,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        lineHeight = 20.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF0F172A))
-                                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = completedResult.sourceLabel,
-                                fontSize = 11.sp,
-                                color = CyanAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF0F172A))
-                                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Latensi: ${completedResult.latencyMs} ms",
-                                fontSize = 11.sp,
-                                color = Color(0xFF94A3B8),
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        // Practical Advice Card for General Public & Business Use
+        // Side-by-Side Visual Comparison Card
         item {
-            val activeProfile by viewModel.inspectionProfile.collectAsState()
-            val adviceText = remember(verdict, completedResult.confidence, activeProfile) {
-                viewModel.getPracticalAdvice(verdict, completedResult.confidence, activeProfile)
-            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MidnightCardBg),
+                colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = Brush.verticalGradient(listOf(verdictColor.copy(alpha = 0.5f), Color(0x1A1E293B)))
+                    brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
                 )
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(verdictColor.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (verdict == VerificationVerdict.ASLI) Icons.Default.CheckCircle else Icons.Default.Info,
-                                contentDescription = null,
-                                tint = verdictColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = if (activeProfile == InspectionProfile.GENERAL)
-                                "Ulasan & Rekomendasi Pemakaian Sehari-hari"
-                            else
-                                "Evaluasi Otentisitas Formal & Bisnis",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-
-                    Text(
-                        text = adviceText,
-                        fontSize = 12.sp,
-                        color = Color(0xFFCBD5E1),
-                        lineHeight = 18.sp
-                    )
-                }
-            }
-        }
-
-        // Side-by-Side Visual Inspection Box
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MidnightCardBg),
-                border = CardDefaults.outlinedCardBorder().copy(brush = Brush.verticalGradient(listOf(Color(0x3300E5FF), Color(0x1A1E293B))))
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Inspeksi Visual Berkas Tanda Tangan",
+                        text = if (referenceBitmap != null) "Perbandingan Gambar" else "Gambar Tanda Tangan yang Dianalisis",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimary
                     )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Sample Preview
+                        // Sample Box
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "Sampel Uji",
+                                text = "Sampel Diperiksa",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = CyanAccent,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary,
+                                modifier = Modifier.padding(bottom = 6.dp)
                             )
-                            Spacer(Modifier.height(8.dp))
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp)
+                                    .height(110.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF080D1A))
-                                    .scannerCorners(CyanAccent, 14.dp, 1.5.dp)
-                                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(12.dp)),
+                                    .background(Color(0xFFFAFAFA))
+                                    .border(1.dp, SurfaceLightBorder, RoundedCornerShape(12.dp))
+                                    .padding(6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (sampleBitmap != null) {
+                                sampleBitmap?.let {
                                     Image(
-                                        bitmap = sampleBitmap!!.asImageBitmap(),
+                                        bitmap = it.asImageBitmap(),
                                         contentDescription = "Sampel",
-                                        modifier = Modifier.padding(10.dp)
+                                        modifier = Modifier.fillMaxSize()
                                     )
-                                }
+                                } ?: Text("Tidak ada", color = TextTertiary, fontSize = 11.sp)
                             }
                         }
 
-                        // Reference Preview
+                        // Reference Box (only shown when comparing two images)
                         if (referenceBitmap != null) {
                             Column(
                                 modifier = Modifier.weight(1f),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "Referensi Sah",
+                                    text = "Pembanding Asli",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = GenuineGreen,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(bottom = 6.dp)
                                 )
-                                Spacer(Modifier.height(8.dp))
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(120.dp)
+                                        .height(110.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF080D1A))
-                                        .scannerCorners(GenuineGreen, 14.dp, 1.5.dp)
-                                        .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(12.dp)),
+                                        .background(Color(0xFFFAFAFA))
+                                        .border(1.dp, SurfaceLightBorder, RoundedCornerShape(12.dp))
+                                        .padding(6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Image(
                                         bitmap = referenceBitmap!!.asImageBitmap(),
-                                        contentDescription = "Referensi",
-                                        modifier = Modifier.padding(10.dp)
+                                        contentDescription = "Pembanding",
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
                             }
@@ -426,119 +356,119 @@ fun ResultScreen(
             }
         }
 
-        // Difference Map Heatmap
-        if (completedResult.diffBitmap != null) {
-            item {
-                DiffVisualizer(diffBitmap = completedResult.diffBitmap)
-            }
-        }
-
-        // Biometrics Card
+        // Biometrics Breakdown Card
         item {
             BiometricsCard(biometrics = completedResult.biometrics)
         }
 
-        // Raw Response Inspector
-        if (completedResult.rawResponse != null && completedResult.rawResponse.isNotBlank()) {
+        // Diff Visualizer (If available)
+        completedResult.diffHeatmapBitmap?.let { diffBmp ->
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MidnightSurfaceVariant)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showRawResponse = !showRawResponse },
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Code,
-                                    contentDescription = null,
-                                    tint = CyanAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "Respon Mentah Model AI (JSON)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
-                                )
-                            }
-                            Icon(
-                                imageVector = if (showRawResponse) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = Color(0xFF94A3B8)
-                            )
-                        }
-
-                        AnimatedVisibility(visible = showRawResponse) {
-                            Column(modifier = Modifier.padding(top = 10.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MidnightDark)
-                                        .padding(10.dp)
-                                ) {
-                                    Text(
-                                        text = completedResult.rawResponse,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        color = Color(0xFF38BDF8)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                DiffVisualizer(diffBitmap = diffBmp)
             }
         }
 
-        // Actions Bottom Row
+        // PDF Certificate Export Card
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onVerifyAnother,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                    contentPadding = PaddingValues(),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .background(PrimaryCyberGradient, RoundedCornerShape(16.dp))
-                        .testTag("verify_another_button")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, tint = MidnightDark)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Periksa Tanda Tangan Lain",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 15.sp,
-                            color = MidnightDark
-                        )
-                    }
-                }
+            Button(
+                onClick = {
+                    val record = com.example.data.model.VerificationRecord(
+                        documentTitle = "Verifikasi Tanda Tangan",
+                        signerName = "Masyarakat Umum",
+                        verdict = verdict,
+                        confidence = completedResult.confidence,
+                        mode = if (referenceBitmap != null) com.example.data.model.VerificationMode.COMPARISON else com.example.data.model.VerificationMode.STANDALONE,
+                        sampleImageUri = "",
+                        apiSource = completedResult.sourceLabel,
+                        strokeContinuity = completedResult.biometrics.strokeContinuity,
+                        aspectProportionMatch = completedResult.biometrics.aspectProportionMatch,
+                        pixelDensityConsistency = completedResult.biometrics.pixelDensityConsistency,
+                        baselineSlope = completedResult.biometrics.baselineSlope,
+                        structuralSimilarity = completedResult.biometrics.structuralSimilarity,
+                        smoothnessScore = completedResult.biometrics.smoothnessScore
+                    )
+                    val pdfFile = com.example.util.PdfReportGenerator.generateVerificationCertificatePdf(
+                        context = context,
+                        record = record,
+                        sampleBitmap = sampleBitmap,
+                        referenceBitmap = referenceBitmap
+                    )
+                    com.example.util.PdfReportGenerator.sharePdfReport(context, pdfFile)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlueBg),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.PrimaryBlueBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("download_pdf_report_button")
+            ) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Default.Share,
+                    contentDescription = null,
+                    tint = PrimaryBlue,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Ekspor Sertifikat / Laporan PDF Resmi",
+                    color = com.example.ui.theme.PrimaryBlueDark,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+        }
 
+        // Action Buttons Row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedButton(
                     onClick = onBackToHome,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("back_to_dashboard_button")
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("result_home_button")
                 ) {
-                    Text("Kembali ke Beranda", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Icon(
+                        imageVector = Icons.Default.Home,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = TextSecondary
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Beranda", color = TextPrimary, fontWeight = FontWeight.Medium)
+                }
+
+                Button(
+                    onClick = onVerifyAnother,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(48.dp)
+                        .testTag("verify_another_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Periksa Lagi", fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
+
+private data class Quintuple<A, B, C, D, E>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D,
+    val fifth: E
+)

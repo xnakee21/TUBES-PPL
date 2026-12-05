@@ -20,41 +20,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,19 +54,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.ApiRequestType
 import com.example.data.model.ApiSettings
-import com.example.ui.theme.CyanAccent
-import com.example.ui.theme.GenuineGreen
-import com.example.ui.theme.MidnightDark
-import com.example.ui.theme.MidnightSurface
-import com.example.ui.theme.MidnightSurfaceVariant
+import com.example.ui.theme.GenuineGreenBg
+import com.example.ui.theme.GenuineGreenBorder
+import com.example.ui.theme.GenuineGreenText
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueBg
+import com.example.ui.theme.PrimaryBlueBorder
+import com.example.ui.theme.PrimaryBlueDark
+import com.example.ui.theme.SurfaceLightBg
+import com.example.ui.theme.SurfaceLightBorder
+import com.example.ui.theme.SurfaceLightCard
+import com.example.ui.theme.SurfaceLightCardAlt
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.WarningAmberBg
+import com.example.ui.theme.WarningAmberText
 import com.example.ui.viewmodel.SignatureViewModel
-import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(
@@ -90,423 +90,473 @@ fun SettingsScreen(
 
     var endpointUrl by remember(currentSettings) { mutableStateOf(currentSettings.endpointUrl) }
     var authToken by remember(currentSettings) { mutableStateOf(currentSettings.authToken) }
-    var requestType by remember(currentSettings) { mutableStateOf(currentSettings.requestType) }
-    var thresholdSlider by remember(currentSettings) { mutableFloatStateOf(currentSettings.thresholdPercent.toFloat()) }
+    var thresholdPercent by remember(currentSettings) { mutableIntStateOf(currentSettings.thresholdPercent) }
     var fallbackToLocal by remember(currentSettings) { mutableStateOf(currentSettings.fallbackToLocalEngine) }
 
-    var showApiDoc by remember { mutableStateOf(false) }
+    var showAdvancedToken by remember { mutableStateOf(currentSettings.authToken.isNotBlank()) }
+    var showSavedBanner by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showSavedBanner) {
+        if (showSavedBanner) {
+            delay(2200)
+            showSavedBanner = false
+        }
+    }
+
+    fun persistSettings(
+        newThreshold: Int = thresholdPercent,
+        newFallback: Boolean = fallbackToLocal
+    ) {
+        viewModel.updateApiSettings(
+            currentSettings.copy(
+                endpointUrl = endpointUrl.trim(),
+                authToken = authToken.trim(),
+                thresholdPercent = newThreshold,
+                fallbackToLocalEngine = newFallback
+            )
+        )
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MidnightDark)
+            .background(SurfaceLightBg)
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Simple Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(PrimaryBlueBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = null,
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Pengaturan Model ML & API",
+                        text = "Pengaturan",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TextPrimary
                     )
                     Text(
-                        text = "Konfigurasi koneksi ke server Machine Learning Anda",
+                        text = "Atur tingkat ketelitian & koneksi server API",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8)
+                        color = TextSecondary
                     )
                 }
             }
         }
 
-        // Endpoint Configuration Card
+        // Card 1: Ketelitian & Mode Cadangan (Simpel & Instan)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MidnightSurface)
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                )
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = null,
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Ketelitian Verifikasi",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PrimaryBlueBg)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "$thresholdPercent%",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = PrimaryBlueDark
+                            )
+                        }
+                    }
+
+                    // 3 Quick Presets instead of complex slider
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val presets = listOf(
+                            Triple("Santai", 60, "Toleran"),
+                            Triple("Standar", 70, "Disarankan"),
+                            Triple("Ketat", 85, "Akurasi tinggi")
+                        )
+                        presets.forEach { (title, value, hint) ->
+                            val selected = kotlin.math.abs(thresholdPercent - value) <= 5
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) PrimaryBlueBg else SurfaceLightCardAlt)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) PrimaryBlue else SurfaceLightBorder,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        thresholdPercent = value
+                                        persistSettings(newThreshold = value)
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 8.dp)
+                                    .testTag("threshold_preset_$value"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "$title ($value%)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) PrimaryBlueDark else TextPrimary
+                                )
+                                Text(
+                                    text = hint,
+                                    fontSize = 10.sp,
+                                    color = if (selected) PrimaryBlue else TextTertiary
+                                )
+                            }
+                        }
+                    }
+
+                    // Simple Offline Fallback Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SurfaceLightCardAlt)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Cadangan Mode Offline",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Analisis otomatis di perangkat jika server API mati",
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = fallbackToLocal,
+                            onCheckedChange = { enabled ->
+                                fallbackToLocal = enabled
+                                persistSettings(newFallback = enabled)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = PrimaryBlue
+                            ),
+                            modifier = Modifier.testTag("fallback_local_switch")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Card 2: Koneksi Server API (Ringkas)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.NetworkCheck, contentDescription = null, tint = CyanAccent)
+                        Icon(
+                            imageVector = Icons.Default.CloudDone,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "URL Endpoint API Model",
+                            text = "Server API Model",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = TextPrimary
                         )
                     }
 
                     OutlinedTextField(
                         value = endpointUrl,
                         onValueChange = { endpointUrl = it },
-                        label = { Text("API Endpoint URL") },
-                        placeholder = { Text("http://192.168.1.5:5000/predict") },
+                        label = { Text("Alamat URL API") },
+                        placeholder = { Text("http://10.0.2.2:5000/predict") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("input_api_url"),
+                            .testTag("endpoint_url_input"),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0xFF334155),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = PrimaryBlue,
+                            unfocusedBorderColor = SurfaceLightBorder
                         )
                     )
 
-                    OutlinedTextField(
-                        value = authToken,
-                        onValueChange = { authToken = it },
-                        label = { Text("Authorization Token (Opsional)") },
-                        placeholder = { Text("Bearer token / API key jika dibutuhkan") },
-                        singleLine = true,
+                    // Collapsible Optional Token
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("input_api_token"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0xFF334155),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        )
-                    )
-
-                    Text(
-                        text = "Format Pengiriman Gambar:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { requestType = ApiRequestType.MULTIPART_FORM }
-                        ) {
-                            RadioButton(
-                                selected = requestType == ApiRequestType.MULTIPART_FORM,
-                                onClick = { requestType = ApiRequestType.MULTIPART_FORM },
-                                colors = RadioButtonDefaults.colors(selectedColor = CyanAccent)
-                            )
-                            Text("Multipart (File)", fontSize = 12.sp, color = Color.White)
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { requestType = ApiRequestType.JSON_BASE64 }
-                        ) {
-                            RadioButton(
-                                selected = requestType == ApiRequestType.JSON_BASE64,
-                                onClick = { requestType = ApiRequestType.JSON_BASE64 },
-                                colors = RadioButtonDefaults.colors(selectedColor = CyanAccent)
-                            )
-                            Text("JSON (Base64)", fontSize = 12.sp, color = Color.White)
-                        }
-                    }
-
-                    // Test Connection Button
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.updateApiSettings(
-                                ApiSettings(
-                                    endpointUrl = endpointUrl,
-                                    authToken = authToken,
-                                    requestType = requestType,
-                                    thresholdPercent = thresholdSlider.roundToInt(),
-                                    fallbackToLocalEngine = fallbackToLocal
-                                )
-                            )
-                            viewModel.testApiConnection()
-                        },
-                        enabled = !isTestingApi,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("test_api_connection_btn")
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showAdvancedToken = !showAdvancedToken }
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isTestingApi) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = CyanAccent, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Menguji Koneksi...")
-                        } else {
-                            Icon(Icons.Default.CloudDone, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Uji Koneksi (Ping API)")
-                        }
+                        Text(
+                            text = "Token API (Opsional)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryBlue
+                        )
+                        Icon(
+                            imageVector = if (showAdvancedToken) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = "Tampilkan Token",
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
-                    if (apiTestStatus != null) {
+                    AnimatedVisibility(visible = showAdvancedToken) {
+                        OutlinedTextField(
+                            value = authToken,
+                            onValueChange = { authToken = it },
+                            label = { Text("Bearer Token / API Key") },
+                            placeholder = { Text("Opsional jika server memakai token") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_token_input"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryBlue,
+                                unfocusedBorderColor = SurfaceLightBorder
+                            )
+                        )
+                    }
+
+                    // Test Status or Saved Feedback
+                    apiTestStatus?.let { status ->
+                        val isOk = status.contains("SUKSES", true) || status.contains("Berhasil", true)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MidnightDark)
-                                .padding(12.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isOk) GenuineGreenBg else WarningAmberBg)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = apiTestStatus!!,
+                                text = status,
                                 fontSize = 12.sp,
-                                color = if (apiTestStatus!!.startsWith("SUKSES")) GenuineGreen else CyanAccent
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isOk) GenuineGreenText else WarningAmberText
                             )
                         }
                     }
-                }
-            }
-        }
 
-        // Decision Threshold & Fallback
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MidnightSurface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Speed, contentDescription = null, tint = CyanAccent)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Ambang Batas Keaslian (Threshold)",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                        Text(
-                            text = "${thresholdSlider.roundToInt()}%",
-                            fontWeight = FontWeight.Bold,
-                            color = CyanAccent,
-                            fontSize = 16.sp
-                        )
-                    }
-
-                    Text(
-                        text = "Skor di atas ambang ini dinyatakan ASLI. Di bawah ambang dinyatakan PALSU.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8)
-                    )
-
-                    Slider(
-                        value = thresholdSlider,
-                        onValueChange = { thresholdSlider = it },
-                        valueRange = 50f..95f,
-                        steps = 8,
-                        colors = SliderDefaults.colors(
-                            thumbColor = CyanAccent,
-                            activeTrackColor = CyanAccent
-                        ),
-                        modifier = Modifier.testTag("threshold_slider")
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Fallback ke Engine Biometrik Lokal",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Otomatis gunakan analisis lokal jika server API sedang offline/gangguan",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-
-                        Switch(
-                            checked = fallbackToLocal,
-                            onCheckedChange = { fallbackToLocal = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MidnightDark,
-                                checkedTrackColor = CyanAccent
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        // Save Settings Button
-        item {
-            Button(
-                onClick = {
-                    viewModel.updateApiSettings(
-                        ApiSettings(
-                            endpointUrl = endpointUrl,
-                            authToken = authToken,
-                            requestType = requestType,
-                            thresholdPercent = thresholdSlider.roundToInt(),
-                            fallbackToLocalEngine = fallbackToLocal,
-                            activeProfile = currentSettings.activeProfile
-                        )
-                    )
-                    onBack()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = MidnightDark),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("save_settings_btn")
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Simpan Pengaturan API", fontWeight = FontWeight.Bold)
-            }
-        }
-
-        // Developer / API Documentation Card
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MidnightSurfaceVariant)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showApiDoc = !showApiDoc },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Code, contentDescription = null, tint = CyanAccent)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Dokumentasi & Spesifikasi API",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                        Icon(
-                            imageVector = if (showApiDoc) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = Color.White
-                        )
-                    }
-
-                    AnimatedVisibility(visible = showApiDoc) {
-                        Column(
-                            modifier = Modifier.padding(top = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                    AnimatedVisibility(visible = showSavedBanner) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(GenuineGreenBg)
+                                .border(1.dp, GenuineGreenBorder, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Aplikasi ini dapat mengirimkan berkas tanda tangan langsung ke API backend Anda (Python FastAPI, Flask, Django, Node, dll).",
-                                fontSize = 12.sp,
-                                color = Color(0xFFCBD5E1)
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = GenuineGreenText,
+                                modifier = Modifier.size(16.dp)
                             )
-
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Contoh Respon JSON yang Didukung:",
+                                text = "Pengaturan berhasil disimpan",
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = CyanAccent
+                                color = GenuineGreenText
                             )
+                        }
+                    }
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MidnightDark)
-                                    .padding(10.dp)
-                            ) {
-                                Text(
-                                    text = """
-{
-  "status": "asli",
-  "confidence": 96.4,
-  "is_genuine": true,
-  "similarity": 0.964
-}
-                                    """.trimIndent(),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF38BDF8)
+                    // Two Clean Buttons Side by Side: Uji Koneksi & Simpan
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.testApiConnection(endpointUrl.trim(), authToken.trim()) },
+                            enabled = !isTestingApi,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("test_api_button")
+                        ) {
+                            if (isTestingApi) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = PrimaryBlue
                                 )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Menguji...", fontSize = 13.sp, color = TextPrimary)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.NetworkCheck,
+                                    contentDescription = null,
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Uji Koneksi", fontSize = 13.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
                             }
                         }
+
+                        Button(
+                            onClick = {
+                                persistSettings()
+                                showSavedBanner = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("save_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Simpan", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
 
-        // Visual & Animation Experience Section
+        // Card 3: Info Singkat Aplikasi
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.MidnightCardBg),
-                border = CardDefaults.outlinedCardBorder().copy(brush = Brush.verticalGradient(listOf(Color(0x3300E5FF), Color(0x0D1E293B))))
+                colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                )
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(CyanAccent.copy(alpha = 0.15f)),
+                                .background(PrimaryBlueBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(20.dp))
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Animasi & Efek Visual",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "Signature AI",
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = TextPrimary
                             )
                             Text(
-                                text = "Pemindaian biometrik futuristik dan grafis cyber forensik",
+                                text = "Deteksi keaslian tanda tangan otomatis",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF94A3B8)
+                                color = TextSecondary
                             )
                         }
                     }
 
-                    OutlinedButton(
-                        onClick = onReplaySplash,
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("replay_splash_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CyanAccent)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PrimaryBlueBg)
+                            .border(1.dp, PrimaryBlueBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Putar Ulang Animasi Pembuka (Intro Scanner)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "v1.0",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryBlueDark
+                        )
                     }
                 }
             }

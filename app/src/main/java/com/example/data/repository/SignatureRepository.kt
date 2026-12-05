@@ -33,7 +33,10 @@ data class VerificationProcessResult(
     val sourceLabel: String,
     val latencyMs: Long,
     val rawResponse: String? = null
-)
+) {
+    val confidenceScore: Float get() = confidence
+    val diffHeatmapBitmap: Bitmap? get() = diffBitmap
+}
 
 class SignatureRepository(
     private val context: Context,
@@ -193,46 +196,7 @@ class SignatureRepository(
     suspend fun seedInitialDataIfEmpty() = withContext(Dispatchers.IO) {
         val currentCount = prefs.getBoolean("has_seeded_initial_v2", false)
         if (!currentCount) {
-            // 1. Tanda Tangan KTP Pribadi (Umum)
-            val ktpBitmap = createSyntheticSignatureBitmap(isGenuine = true)
-            val ktpUri = saveBitmapToInternalStorage(ktpBitmap, "specimen_ktp")
-            database.referenceDao().insertSpecimen(
-                ReferenceSpecimen(
-                    name = "Tanda Tangan KTP Saya",
-                    roleOrTitle = "Identitas Pribadi (KTP / SIM)",
-                    category = "KTP & Identitas",
-                    imageUri = ktpUri,
-                    notes = "Acuan tanda tangan resmi kartu identitas KTP & SIM pribadi"
-                )
-            )
-
-            // 2. Tanda Tangan Buku Rekening Bank (Umum)
-            val bankBitmap = createSyntheticSignatureBitmap(isGenuine = true)
-            val bankUri = saveBitmapToInternalStorage(bankBitmap, "specimen_bank")
-            database.referenceDao().insertSpecimen(
-                ReferenceSpecimen(
-                    name = "Tanda Tangan Rekening Bank",
-                    roleOrTitle = "Spesimen Buku Tabungan Bank",
-                    category = "Perbankan",
-                    imageUri = bankUri,
-                    notes = "Spesimen tanda tangan untuk transaksi teller dan pembukaan tabungan"
-                )
-            )
-
-            // 3. Tanda Tangan Kontrak Bisnis (Formal)
-            val formalBitmap = createSyntheticSignatureBitmap(isGenuine = true)
-            val formalUri = saveBitmapToInternalStorage(formalBitmap, "specimen_formal")
-            database.referenceDao().insertSpecimen(
-                ReferenceSpecimen(
-                    name = "Bambang Sudirman, S.H.",
-                    roleOrTitle = "Direktur Utama PT Mega Sentosa",
-                    category = "Formal & Bisnis",
-                    imageUri = formalUri,
-                    notes = "Spesimen resmi tanda tangan perjanjian kontrak kerja sama"
-                )
-            )
-
-            // Seed sample past verification records (General & Formal)
+            // Seed sample past verification record
             val verifiedSample = createSyntheticSignatureBitmap(isGenuine = true)
             val sampleUri = saveBitmapToInternalStorage(verifiedSample, "verified_sample")
             database.verificationDao().insertRecord(
@@ -241,12 +205,12 @@ class SignatureRepository(
                     signerName = "Ibu Hj. Maryam (Pemilik Kos)",
                     verdict = VerificationVerdict.ASLI,
                     confidence = 92.8f,
-                    mode = VerificationMode.COMPARISON,
+                    mode = VerificationMode.STANDALONE,
                     sampleImageUri = sampleUri,
-                    referenceImageUri = ktpUri,
-                    apiSource = "Engine Biometrik Lokal",
+                    referenceImageUri = null,
+                    apiSource = "API Model ML Eksternal",
                     latencyMs = 180,
-                    notes = "Tanda tangan cocok dengan acuan kuitansi bulan lalu",
+                    notes = "Tanda tangan dinyatakan asli oleh model deteksi AI",
                     strokeContinuity = 91.4f,
                     aspectProportionMatch = 94.0f,
                     pixelDensityConsistency = 92.5f,

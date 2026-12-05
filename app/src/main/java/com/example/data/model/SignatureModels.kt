@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import androidx.room.Entity
+import androidx.room.Ignore
 import androidx.room.PrimaryKey
 
 enum class VerificationVerdict(val labelIndo: String, val labelEnglish: String) {
@@ -77,7 +78,21 @@ data class VerificationRecord(
     val baselineSlope: Float = 0f,
     val structuralSimilarity: Float = 0f,
     val smoothnessScore: Float = 0f
-)
+) {
+    val confidenceScore: Float
+        @Ignore get() = confidence
+
+    val biometrics: SignatureBiometrics
+        @Ignore get() = SignatureBiometrics(
+            strokeContinuity = strokeContinuity,
+            aspectProportionMatch = aspectProportionMatch,
+            pixelDensityConsistency = pixelDensityConsistency,
+            baselineSlope = baselineSlope,
+            structuralSimilarity = structuralSimilarity,
+            smoothnessScore = smoothnessScore,
+            overallScore = confidence
+        )
+}
 
 @Entity(tableName = "reference_specimens")
 data class ReferenceSpecimen(
@@ -89,7 +104,10 @@ data class ReferenceSpecimen(
     val imageUri: String,
     val notes: String = "",
     val category: String = "Umum"
-)
+) {
+    val personName: String
+        @Ignore get() = name
+}
 
 data class ApiSettings(
     val endpointUrl: String = "http://10.0.2.2:5000/predict",
