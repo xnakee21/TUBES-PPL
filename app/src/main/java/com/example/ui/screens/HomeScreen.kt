@@ -781,13 +781,13 @@ private fun RecentRecordCard(
             GenuineGreenBg,
             com.example.ui.theme.GenuineGreenBorder,
             GenuineGreenText,
-            "Cocok"
+            if (record.hasConfidenceMetrics) "Cocok" else "Asli"
         )
         VerificationVerdict.PALSU -> HomeVerdictBadgeInfo(
             ForgeryRedBg,
             com.example.ui.theme.ForgeryRedBorder,
             ForgeryRedText,
-            "Beda"
+            if (record.hasConfidenceMetrics) "Beda" else "Palsu"
         )
         VerificationVerdict.MENCURIGAKAN -> HomeVerdictBadgeInfo(
             WarningAmberBg,
@@ -795,6 +795,18 @@ private fun RecentRecordCard(
             WarningAmberText,
             "Waspada"
         )
+    }
+
+    val displayTitle = record.filename.ifBlank {
+        record.documentTitle.ifBlank { "Pemeriksaan Tanda Tangan" }
+    }
+    val featureCount = if (record.totalFeatures > 0) record.totalFeatures else 80
+    val subtitleText = if (!record.hasConfidenceMetrics) {
+        "$featureCount fitur • $formattedDate"
+    } else if (record.signerName.isNotBlank()) {
+        "Subjek: ${record.signerName} • $formattedDate"
+    } else {
+        formattedDate
     }
 
     Card(
@@ -827,8 +839,8 @@ private fun RecentRecordCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "${record.confidenceScore.toInt()}%",
-                        fontSize = 13.sp,
+                        text = if (record.hasConfidenceMetrics) "${record.confidenceScore.toInt()}%" else "SVM",
+                        fontSize = if (record.hasConfidenceMetrics) 13.sp else 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = badgeText
                     )
@@ -838,7 +850,7 @@ private fun RecentRecordCard(
 
                 Column {
                     Text(
-                        text = record.documentTitle.ifBlank { "Pemeriksaan Tanda Tangan" },
+                        text = displayTitle,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
@@ -846,7 +858,7 @@ private fun RecentRecordCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (record.signerName.isNotBlank()) "Subjek: ${record.signerName} • $formattedDate" else formattedDate,
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodySmall,
                         fontSize = 11.sp,
                         color = TextSecondary,

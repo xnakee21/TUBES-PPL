@@ -32,10 +32,21 @@ data class VerificationProcessResult(
     val diffBitmap: Bitmap?,
     val sourceLabel: String,
     val latencyMs: Long,
-    val rawResponse: String? = null
+    val rawResponse: String? = null,
+    val filename: String = "",
+    val totalFeatures: Int = 0,
+    val apiStatus: String = "",
+    val asliProbability: Double? = null,
+    val palsuProbability: Double? = null,
+    val hasConfidenceMetrics: Boolean = true
 ) {
     val confidenceScore: Float get() = confidence
     val diffHeatmapBitmap: Bitmap? get() = diffBitmap
+}
+
+sealed class VerificationOutcome {
+    data class Success(val result: VerificationProcessResult) : VerificationOutcome()
+    data class Failure(val errorMessage: String) : VerificationOutcome()
 }
 
 class SignatureRepository(
@@ -61,18 +72,26 @@ class SignatureRepository(
     suspend fun deleteSpecimen(specimen: ReferenceSpecimen) = database.referenceDao().deleteSpecimen(specimen)
 
     fun getApiSettings(): ApiSettings {
-        val url = prefs.getString("endpoint_url", "http://10.0.2.2:5000/predict") ?: "http://10.0.2.2:5000/predict"
-        val token = prefs.getString("auth_token", "") ?: ""
+        val storedUrl = prefs.getString("endpoint_url", ApiSettings.DEFAULT_PREDICT_URL)
+        val url = when {
+            storedUrl.isNullOrBlank() ||
+                storedUrl == "http://10.0.2.2:5000/predict" ||
+                storedUrl == "http://127.0.0.1:8000/predict" -> {
+                prefs.edit().putString("endpoint_url", ApiSettings.DEFAULT_PREDICT_URL).apply()
+                ApiSettings.DEFAULT_PREDICT_URL
+            }
+            else -> storedUrl
+        }
         val reqTypeStr = prefs.getString("request_type", ApiRequestType.MULTIPART_FORM.name)
         val reqType = runCatching { ApiRequestType.valueOf(reqTypeStr!!) }.getOrDefault(ApiRequestType.MULTIPART_FORM)
         val profileStr = prefs.getString("active_profile", com.example.data.model.InspectionProfile.GENERAL.name)
         val profile = runCatching { com.example.data.model.InspectionProfile.valueOf(profileStr!!) }.getOrDefault(com.example.data.model.InspectionProfile.GENERAL)
         val threshold = prefs.getInt("threshold_percent", profile.defaultThreshold)
-        val fallback = prefs.getBoolean("fallback_local", true)
+        val fallback = prefs.getBoolean("fallback_local", false)
 
         return ApiSettings(
             endpointUrl = url,
-            authToken = token,
+            authToken = "",
             requestType = reqType,
             thresholdPercent = threshold,
             fallbackToLocalEngine = fallback,
@@ -100,48 +119,44 @@ class SignatureRepository(
         sampleBitmap: Bitmap,
         referenceBitmap: Bitmap?,
         mode: VerificationMode,
-        useExternalApi: Boolean
-    ): VerificationProcessResult = withContext(Dispatchers.Default) {
+        useExternalApi: Boolean,
+        filename: String = "signature.png"
+    ): VerificationOutcome = withContext(Dispatchers.IO) {
         val settings = getApiSettings()
         val start = System.currentTimeMillis()
 
-        if (useExternalApi) {
-            when (val apiRes = apiClient.verifySignature(sampleBitmap, referenceBitmap, settings)) {
+        if (useExternalApi && mode == VerificationMode.STANDALONE) {
+            when (val apiRes = apiClient.verifySignature(sampleBitmap, filename, settings)) {
                 is ApiResponse.Success -> {
                     val pred = apiRes.data
-                    // If reference bitmap is present, generate comparison visual diff using biometric engine
-                    val diff = if (referenceBitmap != null) {
-                        biometricEngine.compareSignatures(sampleBitmap, referenceBitmap, settings.thresholdPercent).third
-                    } else null
-
-                    return@withContext VerificationProcessResult(
-                        verdict = pred.verdict,
-                        confidence = pred.confidence,
-                        biometrics = pred.biometrics,
-                        diffBitmap = diff,
-                        sourceLabel = "API Model ML Eksternal",
-                        latencyMs = apiRes.latencyMs,
-                        rawResponse = pred.rawResponse
+                    return@withContext VerificationOutcome.Success(
+                        VerificationProcessResult(
+                            verdict = pred.verdict,
+                            confidence = 0f,
+                            biometrics = SignatureBiometrics(),
+                            diffBitmap = null,
+                            sourceLabel = "FastAPI SVM (80 Fitur)",
+                            latencyMs = apiRes.latencyMs,
+                            rawResponse = pred.rawResponse,
+                            filename = pred.filename,
+                            totalFeatures = pred.totalFeatures,
+                            apiStatus = pred.status,
+                            asliProbability = pred.asliProbability,
+                            palsuProbability = pred.palsuProbability,
+                            hasConfidenceMetrics = false
+                        )
                     )
                 }
                 is ApiResponse.Error -> {
                     if (!settings.fallbackToLocalEngine) {
-                        return@withContext VerificationProcessResult(
-                            verdict = VerificationVerdict.MENCURIGAKAN,
-                            confidence = 0f,
-                            biometrics = SignatureBiometrics(),
-                            diffBitmap = null,
-                            sourceLabel = "Error API: ${apiRes.message}",
-                            latencyMs = apiRes.latencyMs,
-                            rawResponse = apiRes.message
-                        )
+                        return@withContext VerificationOutcome.Failure(apiRes.message)
                     }
-                    // Fallback to local forensic engine
+                    // Optional local fallback only if explicitly enabled by user in settings
                 }
             }
         }
 
-        // On-Device Computer Vision & Biometric Pipeline
+        // On-Device Computer Vision & Biometric Pipeline (for 2-photo comparison or explicit offline fallback)
         if (mode == VerificationMode.COMPARISON && referenceBitmap != null) {
             val (verdict, biometrics, diff) = biometricEngine.compareSignatures(
                 sampleBitmap,
@@ -149,24 +164,32 @@ class SignatureRepository(
                 settings.thresholdPercent
             )
             val elapsed = System.currentTimeMillis() - start
-            VerificationProcessResult(
-                verdict = verdict,
-                confidence = biometrics.overallScore,
-                biometrics = biometrics,
-                diffBitmap = diff,
-                sourceLabel = "Engine Biometrik Lokal",
-                latencyMs = elapsed
+            VerificationOutcome.Success(
+                VerificationProcessResult(
+                    verdict = verdict,
+                    confidence = biometrics.overallScore,
+                    biometrics = biometrics,
+                    diffBitmap = diff,
+                    sourceLabel = "Engine Biometrik Lokal",
+                    latencyMs = elapsed,
+                    filename = filename,
+                    hasConfidenceMetrics = true
+                )
             )
         } else {
             val (verdict, biometrics) = biometricEngine.analyzeSingle(sampleBitmap)
             val elapsed = System.currentTimeMillis() - start
-            VerificationProcessResult(
-                verdict = verdict,
-                confidence = biometrics.overallScore,
-                biometrics = biometrics,
-                diffBitmap = null,
-                sourceLabel = "Engine Biometrik Lokal",
-                latencyMs = elapsed
+            VerificationOutcome.Success(
+                VerificationProcessResult(
+                    verdict = verdict,
+                    confidence = biometrics.overallScore,
+                    biometrics = biometrics,
+                    diffBitmap = null,
+                    sourceLabel = "Engine Biometrik Lokal (Cadangan Offline)",
+                    latencyMs = elapsed,
+                    filename = filename,
+                    hasConfidenceMetrics = true
+                )
             )
         }
     }
@@ -194,33 +217,9 @@ class SignatureRepository(
     }
 
     suspend fun seedInitialDataIfEmpty() = withContext(Dispatchers.IO) {
-        val currentCount = prefs.getBoolean("has_seeded_initial_v2", false)
-        if (!currentCount) {
-            // Seed sample past verification record
-            val verifiedSample = createSyntheticSignatureBitmap(isGenuine = true)
-            val sampleUri = saveBitmapToInternalStorage(verifiedSample, "verified_sample")
-            database.verificationDao().insertRecord(
-                VerificationRecord(
-                    documentTitle = "Kuitansi Pembayaran Sewa Kos",
-                    signerName = "Ibu Hj. Maryam (Pemilik Kos)",
-                    verdict = VerificationVerdict.ASLI,
-                    confidence = 92.8f,
-                    mode = VerificationMode.STANDALONE,
-                    sampleImageUri = sampleUri,
-                    referenceImageUri = null,
-                    apiSource = "API Model ML Eksternal",
-                    latencyMs = 180,
-                    notes = "Tanda tangan dinyatakan asli oleh model deteksi AI",
-                    strokeContinuity = 91.4f,
-                    aspectProportionMatch = 94.0f,
-                    pixelDensityConsistency = 92.5f,
-                    baselineSlope = -0.8f,
-                    structuralSimilarity = 93.1f,
-                    smoothnessScore = 90.2f
-                )
-            )
-
-            prefs.edit().putBoolean("has_seeded_initial_v2", true).apply()
+        // Keep history free of synthetic API predictions; only real verification results are stored.
+        if (!prefs.getBoolean("has_seeded_initial_v3", false)) {
+            prefs.edit().putBoolean("has_seeded_initial_v3", true).apply()
         }
     }
 

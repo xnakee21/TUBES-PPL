@@ -22,8 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Settings
@@ -58,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ApiSettings
+import com.example.ui.theme.ForgeryRedBg
+import com.example.ui.theme.ForgeryRedText
 import com.example.ui.theme.GenuineGreenBg
 import com.example.ui.theme.GenuineGreenBorder
 import com.example.ui.theme.GenuineGreenText
@@ -89,11 +89,9 @@ fun SettingsScreen(
     val isTestingApi by viewModel.isTestingApi.collectAsState()
 
     var endpointUrl by remember(currentSettings) { mutableStateOf(currentSettings.endpointUrl) }
-    var authToken by remember(currentSettings) { mutableStateOf(currentSettings.authToken) }
     var thresholdPercent by remember(currentSettings) { mutableIntStateOf(currentSettings.thresholdPercent) }
     var fallbackToLocal by remember(currentSettings) { mutableStateOf(currentSettings.fallbackToLocalEngine) }
 
-    var showAdvancedToken by remember { mutableStateOf(currentSettings.authToken.isNotBlank()) }
     var showSavedBanner by remember { mutableStateOf(false) }
 
     LaunchedEffect(showSavedBanner) {
@@ -109,8 +107,8 @@ fun SettingsScreen(
     ) {
         viewModel.updateApiSettings(
             currentSettings.copy(
-                endpointUrl = endpointUrl.trim(),
-                authToken = authToken.trim(),
+                endpointUrl = endpointUrl.trim().ifBlank { ApiSettings.DEFAULT_PREDICT_URL },
+                authToken = "",
                 thresholdPercent = newThreshold,
                 fallbackToLocalEngine = newFallback
             )
@@ -191,7 +189,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Ketelitian Verifikasi",
+                                text = "Ketelitian Mode Komparasi Lokal",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
@@ -333,8 +331,8 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = endpointUrl,
                         onValueChange = { endpointUrl = it },
-                        label = { Text("Alamat URL API") },
-                        placeholder = { Text("http://10.0.2.2:5000/predict") },
+                        label = { Text("Alamat URL API (/predict)") },
+                        placeholder = { Text(ApiSettings.DEFAULT_PREDICT_URL) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -346,63 +344,39 @@ fun SettingsScreen(
                         )
                     )
 
-                    // Collapsible Optional Token
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { showAdvancedToken = !showAdvancedToken }
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Token API (Opsional)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PrimaryBlue
-                        )
-                        Icon(
-                            imageVector = if (showAdvancedToken) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = "Tampilkan Token",
-                            tint = PrimaryBlue,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    AnimatedVisibility(visible = showAdvancedToken) {
-                        OutlinedTextField(
-                            value = authToken,
-                            onValueChange = { authToken = it },
-                            label = { Text("Bearer Token / API Key") },
-                            placeholder = { Text("Opsional jika server memakai token") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_token_input"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryBlue,
-                                unfocusedBorderColor = SurfaceLightBorder
-                            )
-                        )
-                    }
+                    Text(
+                        text = "Pemeriksaan koneksi menggunakan endpoint /health tanpa token autentikasi.",
+                        fontSize = 11.sp,
+                        color = TextSecondary
+                    )
 
                     // Test Status or Saved Feedback
                     apiTestStatus?.let { status ->
-                        val isOk = status.contains("SUKSES", true) || status.contains("Berhasil", true)
+                        val isOnline = status.startsWith("API Online", ignoreCase = true)
+                        val isOffline = status.startsWith("API Offline", ignoreCase = true)
+                        val boxBg = when {
+                            isOnline -> GenuineGreenBg
+                            isOffline -> ForgeryRedBg
+                            else -> WarningAmberBg
+                        }
+                        val boxTextColor = when {
+                            isOnline -> GenuineGreenText
+                            isOffline -> ForgeryRedText
+                            else -> WarningAmberText
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isOk) GenuineGreenBg else WarningAmberBg)
+                                .background(boxBg)
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("api_test_status_box")
                         ) {
                             Text(
                                 text = status,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isOk) GenuineGreenText else WarningAmberText
+                                color = boxTextColor
                             )
                         }
                     }
@@ -439,7 +413,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { viewModel.testApiConnection(endpointUrl.trim(), authToken.trim()) },
+                            onClick = { viewModel.testApiConnection(endpointUrl.trim()) },
                             enabled = !isTestingApi,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier

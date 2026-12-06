@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,7 +118,12 @@ fun BatchVerifyScreen(
             val loaded = uris.mapIndexedNotNull { idx, uri ->
                 runCatching {
                     val bmp = loadBatchBitmap(context, uri)
-                    "Sampel #${batchItems.size + idx + 1}" to bmp
+                    val fileName = resolveBatchFileName(
+                        context = context,
+                        uri = uri,
+                        fallback = "sampel_${batchItems.size + idx + 1}.png"
+                    )
+                    fileName to bmp
                 }.getOrNull()
             }
             viewModel.addBatchBitmaps(loaded)
@@ -127,8 +133,12 @@ fun BatchVerifyScreen(
     val completedItems = batchItems.filter { it.result != null }
     val genuineCount = completedItems.count { it.result?.verdict == VerificationVerdict.ASLI }
     val forgedCount = completedItems.count { it.result?.verdict == VerificationVerdict.PALSU }
-    val avgScore = if (completedItems.isNotEmpty()) {
-        completedItems.mapNotNull { it.result?.confidence }.average().roundToInt()
+    val hasConfidenceItems = completedItems.any { it.result?.hasConfidenceMetrics == true }
+    val avgScore = if (hasConfidenceItems) {
+        completedItems
+            .mapNotNull { it.result?.takeIf { res -> res.hasConfidenceMetrics }?.confidence }
+            .average()
+            .roundToInt()
     } else 0
 
     LazyColumn(
@@ -405,22 +415,22 @@ fun BatchVerifyScreen(
                         ) {
                             BatchStatChip(
                                 modifier = Modifier.weight(1f),
-                                label = "Cocok",
+                                label = "Asli",
                                 value = "$genuineCount",
                                 bgColor = GenuineGreenBg,
                                 textColor = GenuineGreenText
                             )
                             BatchStatChip(
                                 modifier = Modifier.weight(1f),
-                                label = "Beda",
+                                label = "Palsu",
                                 value = "$forgedCount",
                                 bgColor = ForgeryRedBg,
                                 textColor = ForgeryRedText
                             )
                             BatchStatChip(
                                 modifier = Modifier.weight(1f),
-                                label = "Rata-rata",
-                                value = "$avgScore%",
+                                label = if (hasConfidenceItems) "Rata-rata" else "Fitur Model",
+                                value = if (hasConfidenceItems) "$avgScore%" else "80",
                                 bgColor = PrimaryBlueBg,
                                 textColor = PrimaryBlueDark
                             )
@@ -539,11 +549,12 @@ private fun BatchItemCard(
     onRemove: () -> Unit
 ) {
     val result = item.result
-    val (bg, border, textColor, statusText) = when (result?.verdict) {
-        VerificationVerdict.ASLI -> BatchBadgeStyle(GenuineGreenBg, GenuineGreenBorder, GenuineGreenText, "Asli")
-        VerificationVerdict.PALSU -> BatchBadgeStyle(ForgeryRedBg, ForgeryRedBorder, ForgeryRedText, "Palsu")
-        VerificationVerdict.MENCURIGAKAN -> BatchBadgeStyle(WarningAmberBg, WarningAmberBorder, WarningAmberText, "Waspada")
-        null -> BatchBadgeStyle(SurfaceLightCardAlt, SurfaceLightBorder, TextSecondary, if (item.isProcessing) "Proses..." else "Siap")
+    val (bg, border, textColor, statusText) = when {
+        item.errorMessage != null -> BatchBadgeStyle(ForgeryRedBg, ForgeryRedBorder, ForgeryRedText, "Gagal")
+        result?.verdict == VerificationVerdict.ASLI -> BatchBadgeStyle(GenuineGreenBg, GenuineGreenBorder, GenuineGreenText, "Asli")
+        result?.verdict == VerificationVerdict.PALSU -> BatchBadgeStyle(ForgeryRedBg, ForgeryRedBorder, ForgeryRedText, "Palsu")
+        result?.verdict == VerificationVerdict.MENCURIGAKAN -> BatchBadgeStyle(WarningAmberBg, WarningAmberBorder, WarningAmberText, "Waspada")
+        else -> BatchBadgeStyle(SurfaceLightCardAlt, SurfaceLightBorder, TextSecondary, if (item.isProcessing) "Proses..." else "Siap")
     }
 
     Card(
@@ -595,9 +606,23 @@ private fun BatchItemCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (result != null) {
+                    if (item.errorMessage != null) {
                         Text(
-                            text = "Skor ${result.confidence.toInt()}% • ${result.latencyMs} ms",
+                            text = item.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ForgeryRedText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (result != null) {
+                        val metricsSummary = if (result.hasConfidenceMetrics) {
+                            "Skor ${result.confidence.toInt()}% • ${result.latencyMs} ms"
+                        } else {
+                            val featureCount = if (result.totalFeatures > 0) result.totalFeatures else 80
+                            "$featureCount fitur • ${result.latencyMs} ms"
+                        }
+                        Text(
+                            text = metricsSummary,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = textColor
@@ -679,4 +704,14 @@ private fun loadBatchBitmap(context: Context, uri: Uri): Bitmap {
         @Suppress("DEPRECATION")
         MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
     }
+}
+
+private fun resolveBatchFileName(context: Context, uri: Uri, fallback: String): String {
+    val queriedName = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+        }
+    }.getOrNull()
+    return queriedName?.takeIf { it.isNotBlank() } ?: fallback
 }

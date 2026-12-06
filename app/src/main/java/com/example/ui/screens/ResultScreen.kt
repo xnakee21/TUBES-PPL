@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -80,6 +83,9 @@ import com.example.ui.theme.WarningAmberBorder
 import com.example.ui.theme.WarningAmberText
 import com.example.ui.viewmodel.SignatureViewModel
 import com.example.ui.viewmodel.VerificationState
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 
 @Composable
 fun ResultScreen(
@@ -117,26 +123,35 @@ fun ResultScreen(
     }
 
     val verdict = completedResult.verdict
+    val hasMetrics = completedResult.hasConfidenceMetrics
     val (verdictColor, verdictBgColor, verdictBorder, verdictText, verdictDesc) = when (verdict) {
         VerificationVerdict.ASLI -> Quintuple(
             GenuineGreenText,
             GenuineGreenBg,
             GenuineGreenBorder,
-            "Tanda Tangan Cocok (Asli)",
-            "Karakteristik alur goresan, kontinuitas garis, dan rasio proporsi sangat konsisten dengan tanda tangan referensi asli."
+            "ASLI",
+            if (hasMetrics) {
+                "Karakteristik alur goresan, kontinuitas garis, dan rasio proporsi sangat konsisten dengan tanda tangan referensi asli."
+            } else {
+                "Model SVM (80 fitur statistik citra & GLCM) mengklasifikasikan tanda tangan ini sebagai ASLI."
+            }
         )
         VerificationVerdict.PALSU -> Quintuple(
             ForgeryRedText,
             ForgeryRedBg,
             ForgeryRedBorder,
-            "Terindikasi Berbeda (Palsu)",
-            "Ditemukan deviasi signifikan pada pola kurvatur, kemiringan baseline, dan variasi ketebalan garis dibandingkan pola tanda tangan asli."
+            "PALSU",
+            if (hasMetrics) {
+                "Ditemukan deviasi signifikan pada pola kurvatur, kemiringan baseline, dan variasi ketebalan garis dibandingkan pola tanda tangan asli."
+            } else {
+                "Model SVM (80 fitur statistik citra & GLCM) mengklasifikasikan tanda tangan ini sebagai PALSU."
+            }
         )
         VerificationVerdict.MENCURIGAKAN -> Quintuple(
             WarningAmberText,
             WarningAmberBg,
             WarningAmberBorder,
-            "Perlu Diperiksa Ulang",
+            "PERLU DIPERIKSA ULANG",
             "Tingkat kemiripan berada di ambang batas keraguan. Disarankan mengambil foto ulang dengan pencahayaan lebih terang."
         )
     }
@@ -190,15 +205,30 @@ fun ResultScreen(
 
                 IconButton(
                     onClick = {
+                        val details = if (hasMetrics) {
+                            "Hasil Verifikasi Tanda Tangan (Signature App):\n" +
+                                "Hasil: $verdictText\n" +
+                                "Skor Kemiripan: ${completedResult.confidenceScore.toInt()}%\n" +
+                                "Keterangan: $verdictDesc"
+                        } else {
+                            val asliLine = completedResult.asliProbability?.let {
+                                "Probabilitas Asli: ${formatProbabilityPercent(it)}\n"
+                            }.orEmpty()
+                            val palsuLine = completedResult.palsuProbability?.let {
+                                "Probabilitas Palsu: ${formatProbabilityPercent(it)}\n"
+                            }.orEmpty()
+                            "Hasil Klasifikasi Tanda Tangan (Signature App):\n" +
+                                "Hasil: $verdictText\n" +
+                                asliLine +
+                                palsuLine +
+                                "File: ${completedResult.filename.ifBlank { "-" }}\n" +
+                                "Status API: ${completedResult.apiStatus.ifBlank { "success" }}\n" +
+                                "Total Fitur: ${if (completedResult.totalFeatures > 0) completedResult.totalFeatures else 80}\n" +
+                                "Waktu Proses: ${completedResult.latencyMs} ms"
+                        }
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(
-                                Intent.EXTRA_TEXT,
-                                "Hasil Verifikasi Tanda Tangan (Signature App):\n" +
-                                        "Status: $verdictText\n" +
-                                        "Skor Kemiripan: ${completedResult.confidenceScore.toInt()}%\n" +
-                                        "Keterangan: $verdictDesc"
-                            )
+                            putExtra(Intent.EXTRA_TEXT, details)
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "Bagikan Hasil Verifikasi"))
                     },
@@ -219,7 +249,7 @@ fun ResultScreen(
             }
         }
 
-        // Main Result Overview Card (Gauge & Verdict)
+        // Main Result Overview Card (API Verdict or Local Gauge)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -236,13 +266,42 @@ fun ResultScreen(
                         .padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Circular Confidence Gauge
-                    CircularConfidenceGauge(
-                        score = completedResult.confidenceScore,
-                        verdict = verdict
-                    )
+                    if (hasMetrics) {
+                        CircularConfidenceGauge(
+                            score = completedResult.confidenceScore,
+                            verdict = verdict
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(96.dp)
+                                .clip(CircleShape)
+                                .background(verdictBgColor)
+                                .border(2.dp, verdictBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = when (verdict) {
+                                    VerificationVerdict.ASLI -> Icons.Default.CheckCircle
+                                    VerificationVerdict.PALSU -> Icons.Default.Dangerous
+                                    VerificationVerdict.MENCURIGAKAN -> Icons.Default.Help
+                                },
+                                contentDescription = verdictText,
+                                tint = verdictColor,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = verdictText,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = verdictColor,
+                            letterSpacing = 1.sp
+                        )
+                    }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
 
                     // Verdict Badge
                     VerdictBadge(verdict = verdict)
@@ -259,6 +318,16 @@ fun ResultScreen(
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
                 }
+            }
+        }
+
+        // Probability Section Card (placed directly below main classification result)
+        if (!hasMetrics || completedResult.asliProbability != null || completedResult.palsuProbability != null) {
+            item {
+                ProbabilitySectionCard(
+                    asliProbability = completedResult.asliProbability,
+                    palsuProbability = completedResult.palsuProbability
+                )
             }
         }
 
@@ -356,9 +425,48 @@ fun ResultScreen(
             }
         }
 
-        // Biometrics Breakdown Card
+        // Biometrics Breakdown Card (or honest API notice when unavailable)
         item {
-            BiometricsCard(biometrics = completedResult.biometrics)
+            if (hasMetrics) {
+                BiometricsCard(biometrics = completedResult.biometrics)
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Metrik Biometrik Detail",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Tidak tersedia dari model API",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Diff Visualizer (If available)
@@ -373,19 +481,26 @@ fun ResultScreen(
             Button(
                 onClick = {
                     val record = com.example.data.model.VerificationRecord(
-                        documentTitle = "Verifikasi Tanda Tangan",
-                        signerName = "Masyarakat Umum",
+                        documentTitle = completedResult.filename.ifBlank { "Verifikasi Tanda Tangan" },
+                        signerName = if (hasMetrics) "Masyarakat Umum" else "Model SVM (80 Fitur)",
                         verdict = verdict,
-                        confidence = completedResult.confidence,
+                        confidence = if (hasMetrics) completedResult.confidence else 0f,
                         mode = if (referenceBitmap != null) com.example.data.model.VerificationMode.COMPARISON else com.example.data.model.VerificationMode.STANDALONE,
                         sampleImageUri = "",
                         apiSource = completedResult.sourceLabel,
-                        strokeContinuity = completedResult.biometrics.strokeContinuity,
-                        aspectProportionMatch = completedResult.biometrics.aspectProportionMatch,
-                        pixelDensityConsistency = completedResult.biometrics.pixelDensityConsistency,
-                        baselineSlope = completedResult.biometrics.baselineSlope,
-                        structuralSimilarity = completedResult.biometrics.structuralSimilarity,
-                        smoothnessScore = completedResult.biometrics.smoothnessScore
+                        latencyMs = completedResult.latencyMs,
+                        filename = completedResult.filename,
+                        totalFeatures = completedResult.totalFeatures,
+                        apiStatus = completedResult.apiStatus,
+                        asliProbability = completedResult.asliProbability,
+                        palsuProbability = completedResult.palsuProbability,
+                        hasConfidenceMetrics = hasMetrics,
+                        strokeContinuity = if (hasMetrics) completedResult.biometrics.strokeContinuity else 0f,
+                        aspectProportionMatch = if (hasMetrics) completedResult.biometrics.aspectProportionMatch else 0f,
+                        pixelDensityConsistency = if (hasMetrics) completedResult.biometrics.pixelDensityConsistency else 0f,
+                        baselineSlope = if (hasMetrics) completedResult.biometrics.baselineSlope else 0f,
+                        structuralSimilarity = if (hasMetrics) completedResult.biometrics.structuralSimilarity else 0f,
+                        smoothnessScore = if (hasMetrics) completedResult.biometrics.smoothnessScore else 0f
                     )
                     val pdfFile = com.example.util.PdfReportGenerator.generateVerificationCertificatePdf(
                         context = context,
@@ -463,6 +578,173 @@ fun ResultScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ProbabilitySectionCard(
+    asliProbability: Double?,
+    palsuProbability: Double?
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("probability_section_card"),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "TINGKAT PROBABILITAS",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp,
+                color = TextPrimary
+            )
+
+            if (asliProbability == null && palsuProbability == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SurfaceLightCardAlt)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Probabilitas tidak tersedia dari model API.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            } else {
+                ProbabilityBarItem(
+                    label = "ASLI",
+                    subtitle = "Tanda Tangan Asli",
+                    probability = asliProbability,
+                    accentColor = GenuineGreen,
+                    textColor = GenuineGreenText,
+                    trackColor = GenuineGreenBg,
+                    containerBorder = GenuineGreenBorder,
+                    valueTag = "asli_probability_value",
+                    barTag = "asli_probability_bar"
+                )
+
+                ProbabilityBarItem(
+                    label = "PALSU",
+                    subtitle = "Tanda Tangan Palsu",
+                    probability = palsuProbability,
+                    accentColor = ForgeryRed,
+                    textColor = ForgeryRedText,
+                    trackColor = ForgeryRedBg,
+                    containerBorder = ForgeryRedBorder,
+                    valueTag = "palsu_probability_value",
+                    barTag = "palsu_probability_bar"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProbabilityBarItem(
+    label: String,
+    subtitle: String,
+    probability: Double?,
+    accentColor: Color,
+    textColor: Color,
+    trackColor: Color,
+    containerBorder: Color,
+    valueTag: String,
+    barTag: String
+) {
+    val targetFraction = if (probability != null) {
+        (probability / 100.0).toFloat().coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 550),
+        label = "prob_anim_$label"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceLightCardAlt)
+            .border(1.dp, containerBorder.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textColor,
+                    letterSpacing = 0.5.sp
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Text(
+                text = probability?.let { formatProbabilityPercent(it) } ?: "Tidak tersedia",
+                fontSize = if (probability != null) 20.sp else 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (probability != null) textColor else TextSecondary,
+                modifier = Modifier.testTag(valueTag)
+            )
+        }
+
+        if (probability != null) {
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .testTag(barTag),
+                color = accentColor,
+                trackColor = trackColor
+            )
+        }
+    }
+}
+
+private fun formatProbabilityPercent(value: Double): String {
+    val symbols = DecimalFormatSymbols(Locale("id", "ID")).apply {
+        decimalSeparator = ','
+    }
+    val formatter = DecimalFormat("0.00", symbols)
+    return "${formatter.format(value)}%"
 }
 
 private data class Quintuple<A, B, C, D, E>(

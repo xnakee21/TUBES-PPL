@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +58,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +80,10 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.VerificationMode
 import com.example.ui.components.SignatureCanvas
+import com.example.ui.theme.ForgeryRed
+import com.example.ui.theme.ForgeryRedBg
+import com.example.ui.theme.ForgeryRedBorder
+import com.example.ui.theme.ForgeryRedText
 import com.example.ui.theme.PrimaryBlue
 import com.example.ui.theme.PrimaryBlueBg
 import com.example.ui.theme.PrimaryBlueBorder
@@ -113,14 +119,36 @@ fun VerifyScreen(
     var isCameraForReference by remember { mutableStateOf(false) }
     var editingSampleBitmap by remember { mutableStateOf(false) }
     var editingReferenceBitmap by remember { mutableStateOf(false) }
+    var localInputError by remember { mutableStateOf<String?>(null) }
+
+    val isLoading = verificationState is VerificationState.Processing
 
     // Android Photo Picker for Sample
     val samplePhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         uri?.let {
-            val bmp = loadBitmap(context, it)
-            viewModel.setSampleBitmap(bmp)
+            localInputError = null
+            val mime = context.contentResolver.getType(it)?.lowercase().orEmpty()
+            val filename = resolveDisplayName(context, it, "signature.png")
+            val isSupported = mime.isBlank() ||
+                mime == "image/jpeg" ||
+                mime == "image/jpg" ||
+                mime == "image/png" ||
+                filename.endsWith(".png", true) ||
+                filename.endsWith(".jpg", true) ||
+                filename.endsWith(".jpeg", true)
+
+            if (!isSupported) {
+                localInputError = "Format gambar tidak didukung ($mime). Gunakan file JPEG atau PNG."
+            } else {
+                val bmp = loadBitmapSafely(context, it)
+                if (bmp == null || bmp.width <= 0 || bmp.height <= 0) {
+                    localInputError = "Gagal membaca gambar. Pastikan file gambar valid dan tidak rusak."
+                } else {
+                    viewModel.setSampleBitmap(bmp, filename)
+                }
+            }
         }
     }
 
@@ -129,14 +157,21 @@ fun VerifyScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         uri?.let {
-            val bmp = loadBitmap(context, it)
-            viewModel.setReferenceBitmap(bmp)
+            localInputError = null
+            val bmp = loadBitmapSafely(context, it)
+            if (bmp == null || bmp.width <= 0 || bmp.height <= 0) {
+                localInputError = "Gagal membaca gambar pembanding. Pastikan format JPEG atau PNG valid."
+            } else {
+                viewModel.setReferenceBitmap(bmp)
+            }
         }
     }
 
-    // Handle completed state
-    if (verificationState is VerificationState.Completed) {
-        onVerificationCompleted()
+    // Handle completed state safely once per completion
+    LaunchedEffect(verificationState) {
+        if (verificationState is VerificationState.Completed) {
+            onVerificationCompleted()
+        }
     }
 
     LazyColumn(
@@ -273,6 +308,7 @@ fun VerifyScreen(
                 subtitle = "Sampel dari dokumen, kuitansi, atau surat",
                 badgeText = "Sampel",
                 bitmap = sampleBitmap,
+                enabled = !isLoading,
                 onGalleryClick = {
                     samplePhotoPicker.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -281,7 +317,10 @@ fun VerifyScreen(
                 onCameraClick = { isCameraForSample = true },
                 onDrawClick = { isDrawingForSample = true },
                 onEditClick = { editingSampleBitmap = true },
-                onClearClick = { viewModel.setSampleBitmap(null) },
+                onClearClick = {
+                    localInputError = null
+                    viewModel.setSampleBitmap(null)
+                },
                 testTagPrefix = "sample"
             )
         }
@@ -318,6 +357,7 @@ fun VerifyScreen(
                     subtitle = "Unggah, foto, atau gambar tanda tangan pembanding",
                     badgeText = "Pembanding",
                     bitmap = referenceBitmap,
+                    enabled = !isLoading,
                     onGalleryClick = {
                         referencePhotoPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -334,6 +374,54 @@ fun VerifyScreen(
             }
         }
 
+        // Error Feedback Banner (network, timeout, unsupported image, server error)
+        val activeError = localInputError ?: (verificationState as? VerificationState.Failed)?.error
+        if (activeError != null) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("verification_error_banner"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = ForgeryRedBg),
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(ForgeryRedBorder)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = activeError,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ForgeryRedText,
+                            modifier = Modifier.weight(1f),
+                            lineHeight = 18.sp
+                        )
+                        IconButton(
+                            onClick = {
+                                localInputError = null
+                                viewModel.clearVerificationError()
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Tutup Error",
+                                tint = ForgeryRed,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Primary Verification Action Button
         item {
             val isReady = if (verificationMode == VerificationMode.STANDALONE) {
@@ -341,10 +429,10 @@ fun VerifyScreen(
             } else {
                 sampleBitmap != null && referenceBitmap != null
             }
-            val isLoading = verificationState is VerificationState.Processing
 
             Button(
                 onClick = {
+                    localInputError = null
                     viewModel.startVerification()
                 },
                 enabled = isReady && !isLoading,
@@ -367,7 +455,7 @@ fun VerifyScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Menganalisis Keaslian...",
+                        text = "Mengirim & Menganalisis...",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -432,7 +520,8 @@ fun VerifyScreen(
         ) {
             SignatureCanvas(
                 onSignatureConfirmed = { bmp ->
-                    viewModel.setSampleBitmap(bmp)
+                    localInputError = null
+                    viewModel.setSampleBitmap(bmp, "canvas_${System.currentTimeMillis()}.png")
                     isDrawingForSample = false
                 },
                 onCancel = { isDrawingForSample = false }
@@ -449,6 +538,7 @@ fun VerifyScreen(
         ) {
             SignatureCanvas(
                 onSignatureConfirmed = { bmp ->
+                    localInputError = null
                     viewModel.setReferenceBitmap(bmp)
                     isDrawingForReference = false
                 },
@@ -462,7 +552,8 @@ fun VerifyScreen(
         CameraCaptureScreen(
             title = "Foto Tanda Tangan Sampel",
             onPhotoCaptured = { bmp ->
-                viewModel.setSampleBitmap(bmp)
+                localInputError = null
+                viewModel.setSampleBitmap(bmp, "camera_${System.currentTimeMillis()}.jpg")
                 isCameraForSample = false
             },
             onCancel = { isCameraForSample = false }
@@ -511,6 +602,7 @@ private fun SignatureInputCard(
     subtitle: String,
     badgeText: String,
     bitmap: Bitmap?,
+    enabled: Boolean = true,
     onGalleryClick: () -> Unit,
     onCameraClick: () -> Unit,
     onDrawClick: () -> Unit,
@@ -666,6 +758,7 @@ private fun SignatureInputCard(
             ) {
                 OutlinedButton(
                     onClick = onGalleryClick,
+                    enabled = enabled,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -692,6 +785,7 @@ private fun SignatureInputCard(
 
                 OutlinedButton(
                     onClick = onCameraClick,
+                    enabled = enabled,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -718,6 +812,7 @@ private fun SignatureInputCard(
 
                 OutlinedButton(
                     onClick = onDrawClick,
+                    enabled = enabled,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -746,14 +841,27 @@ private fun SignatureInputCard(
     }
 }
 
-private fun loadBitmap(context: Context, uri: Uri): Bitmap {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-            decoder.isMutableRequired = true
+private fun resolveDisplayName(context: Context, uri: Uri, fallback: String): String {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx) else null
+            } else null
         }
-    } else {
-        @Suppress("DEPRECATION")
-        MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-    }
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
+}
+
+private fun loadBitmapSafely(context: Context, uri: Uri): Bitmap? {
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                decoder.isMutableRequired = true
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+        }
+    }.getOrNull()
 }

@@ -10,6 +10,7 @@ import com.example.data.model.VerificationRecord
 import com.example.data.model.VerificationVerdict
 import com.example.data.network.ApiResponse
 import com.example.data.repository.SignatureRepository
+import com.example.data.repository.VerificationOutcome
 import com.example.data.repository.VerificationProcessResult
 import com.example.util.ImageProcessorUtil
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,7 @@ data class BatchSignatureItem(
     val label: String,
     val bitmap: Bitmap,
     val result: VerificationProcessResult? = null,
+    val errorMessage: String? = null,
     val isProcessing: Boolean = false
 )
 
@@ -48,6 +50,9 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _sampleBitmap = MutableStateFlow<Bitmap?>(null)
     val sampleBitmap: StateFlow<Bitmap?> = _sampleBitmap.asStateFlow()
+
+    private val _sampleFilename = MutableStateFlow("signature.png")
+    val sampleFilename: StateFlow<String> = _sampleFilename.asStateFlow()
 
     private val _referenceBitmap = MutableStateFlow<Bitmap?>(null)
     val referenceBitmap: StateFlow<Bitmap?> = _referenceBitmap.asStateFlow()
@@ -107,12 +112,29 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         _verificationMode.value = mode
     }
 
-    fun setSampleBitmap(bitmap: Bitmap?) {
+    fun setSampleBitmap(bitmap: Bitmap?, filename: String? = null) {
         _sampleBitmap.value = bitmap
+        if (bitmap == null) {
+            _sampleFilename.value = "signature.png"
+        } else if (!filename.isNullOrBlank()) {
+            _sampleFilename.value = filename
+        }
+        if (_verificationState.value is VerificationState.Failed) {
+            _verificationState.value = VerificationState.Idle
+        }
     }
 
     fun setReferenceBitmap(bitmap: Bitmap?) {
         _referenceBitmap.value = bitmap
+        if (_verificationState.value is VerificationState.Failed) {
+            _verificationState.value = VerificationState.Idle
+        }
+    }
+
+    fun clearVerificationError() {
+        if (_verificationState.value is VerificationState.Failed) {
+            _verificationState.value = VerificationState.Idle
+        }
     }
 
     fun setUseExternalApi(use: Boolean) {
@@ -122,6 +144,7 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
     fun loadPresetDemoSignatures(asli: Boolean) {
         val sample = repository.createSyntheticSignatureBitmap(isGenuine = asli)
         _sampleBitmap.value = sample
+        _sampleFilename.value = if (asli) "demo_asli.png" else "demo_palsu.png"
         if (_verificationMode.value == VerificationMode.COMPARISON && _referenceBitmap.value == null) {
             val ref = repository.createSyntheticSignatureBitmap(isGenuine = true)
             _referenceBitmap.value = ref
@@ -131,16 +154,19 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
     fun resetVerification() {
         _verificationState.value = VerificationState.Idle
         _sampleBitmap.value = null
+        _sampleFilename.value = "signature.png"
         _referenceBitmap.value = null
     }
 
     fun startVerification(
-        documentTitle: String = "Pemeriksaan Dokumen Tanda Tangan",
-        signerName: String = "Subjek Tanda Tangan"
+        documentTitle: String = "",
+        signerName: String = ""
     ) {
+        if (_verificationState.value is VerificationState.Processing) return
+
         val sample = _sampleBitmap.value
-        if (sample == null) {
-            _verificationState.value = VerificationState.Failed("Silakan masukkan atau gambar tanda tangan sampel terlebih dahulu.")
+        if (sample == null || sample.isRecycled || sample.width <= 0 || sample.height <= 0) {
+            _verificationState.value = VerificationState.Failed("Gambar tanda tangan kosong. Silakan pilih atau gambar tanda tangan terlebih dahulu.")
             return
         }
 
@@ -148,46 +174,63 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         val ref = _referenceBitmap.value
 
         if (mode == VerificationMode.COMPARISON && ref == null) {
-            _verificationState.value = VerificationState.Failed("Mode komparasi 1:1 membutuhkan tanda tangan referensi pembanding.")
+            _verificationState.value = VerificationState.Failed("Mode bandingkan 2 foto membutuhkan tanda tangan pembanding.")
             return
         }
 
+        val uploadFilename = _sampleFilename.value.ifBlank { "signature.png" }
+
         viewModelScope.launch {
-            _verificationState.value = VerificationState.Processing("Mengekstraksi fitur biometrik & memproses ke Model...")
+            _verificationState.value = VerificationState.Processing("Mengirim gambar ke server FastAPI SVM...")
 
             try {
-                val result = repository.verifySignature(
+                when (val outcome = repository.verifySignature(
                     sampleBitmap = sample,
                     referenceBitmap = ref,
                     mode = mode,
-                    useExternalApi = _useExternalApi.value
-                )
+                    useExternalApi = _useExternalApi.value,
+                    filename = uploadFilename
+                )) {
+                    is VerificationOutcome.Failure -> {
+                        _verificationState.value = VerificationState.Failed(outcome.errorMessage)
+                    }
+                    is VerificationOutcome.Success -> {
+                        val result = outcome.result
+                        val sampleUri = repository.saveBitmapToInternalStorage(sample, "sample")
+                        val refUri = ref?.let { repository.saveBitmapToInternalStorage(it, "reference") }
+                        val resolvedFile = result.filename.ifBlank { uploadFilename }
 
-                // Save to internal storage & database
-                val sampleUri = repository.saveBitmapToInternalStorage(sample, "sample")
-                val refUri = ref?.let { repository.saveBitmapToInternalStorage(it, "reference") }
+                        val record = VerificationRecord(
+                            documentTitle = documentTitle.ifBlank { resolvedFile },
+                            signerName = signerName.ifBlank {
+                                if (result.hasConfidenceMetrics) "Pemeriksaan Lokal" else "Model SVM (80 Fitur)"
+                            },
+                            verdict = result.verdict,
+                            confidence = if (result.hasConfidenceMetrics) result.confidence else 0f,
+                            mode = mode,
+                            sampleImageUri = sampleUri,
+                            referenceImageUri = refUri,
+                            apiSource = result.sourceLabel,
+                            latencyMs = result.latencyMs,
+                            notes = result.rawResponse ?: "",
+                            filename = resolvedFile,
+                            totalFeatures = result.totalFeatures,
+                            apiStatus = result.apiStatus,
+                            asliProbability = result.asliProbability,
+                            palsuProbability = result.palsuProbability,
+                            hasConfidenceMetrics = result.hasConfidenceMetrics,
+                            strokeContinuity = if (result.hasConfidenceMetrics) result.biometrics.strokeContinuity else 0f,
+                            aspectProportionMatch = if (result.hasConfidenceMetrics) result.biometrics.aspectProportionMatch else 0f,
+                            pixelDensityConsistency = if (result.hasConfidenceMetrics) result.biometrics.pixelDensityConsistency else 0f,
+                            baselineSlope = if (result.hasConfidenceMetrics) result.biometrics.baselineSlope else 0f,
+                            structuralSimilarity = if (result.hasConfidenceMetrics) result.biometrics.structuralSimilarity else 0f,
+                            smoothnessScore = if (result.hasConfidenceMetrics) result.biometrics.smoothnessScore else 0f
+                        )
+                        repository.saveRecord(record)
 
-                val record = VerificationRecord(
-                    documentTitle = documentTitle.ifBlank { "Verifikasi #${System.currentTimeMillis() % 10000}" },
-                    signerName = signerName.ifBlank { "Anonim" },
-                    verdict = result.verdict,
-                    confidence = result.confidence,
-                    mode = mode,
-                    sampleImageUri = sampleUri,
-                    referenceImageUri = refUri,
-                    apiSource = result.sourceLabel,
-                    latencyMs = result.latencyMs,
-                    notes = result.rawResponse ?: "",
-                    strokeContinuity = result.biometrics.strokeContinuity,
-                    aspectProportionMatch = result.biometrics.aspectProportionMatch,
-                    pixelDensityConsistency = result.biometrics.pixelDensityConsistency,
-                    baselineSlope = result.biometrics.baselineSlope,
-                    structuralSimilarity = result.biometrics.structuralSimilarity,
-                    smoothnessScore = result.biometrics.smoothnessScore
-                )
-                repository.saveRecord(record)
-
-                _verificationState.value = VerificationState.Completed(result)
+                        _verificationState.value = VerificationState.Completed(result)
+                    }
+                }
             } catch (e: Exception) {
                 _verificationState.value = VerificationState.Failed("Terjadi kesalahan proses: ${e.localizedMessage ?: "Unknown"}")
             }
@@ -195,28 +238,29 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun updateApiSettings(settings: ApiSettings) {
-        _apiSettings.value = settings
-        repository.saveApiSettings(settings)
+        _apiSettings.value = settings.copy(authToken = "")
+        repository.saveApiSettings(settings.copy(authToken = ""))
     }
 
-    fun testApiConnection(endpointUrl: String? = null, authToken: String? = null) {
+    fun testApiConnection(endpointUrl: String? = null) {
+        if (_isTestingApi.value) return
         viewModelScope.launch {
             _isTestingApi.value = true
-            _apiTestStatus.value = "Menghubungi endpoint..."
+            _apiTestStatus.value = "Memeriksa /health..."
             if (endpointUrl != null) {
                 val current = _apiSettings.value.copy(
-                    endpointUrl = endpointUrl,
-                    authToken = authToken ?: ""
+                    endpointUrl = endpointUrl.trim().ifBlank { ApiSettings.DEFAULT_PREDICT_URL },
+                    authToken = ""
                 )
                 _apiSettings.value = current
                 repository.saveApiSettings(current)
             }
             when (val res = repository.testApiConnection()) {
                 is ApiResponse.Success -> {
-                    _apiTestStatus.value = "SUKSES: ${res.data} (${res.latencyMs} ms)"
+                    _apiTestStatus.value = "API Online (${res.latencyMs} ms)"
                 }
                 is ApiResponse.Error -> {
-                    _apiTestStatus.value = "GAGAL: ${res.message}"
+                    _apiTestStatus.value = res.message
                 }
             }
             _isTestingApi.value = false
@@ -227,6 +271,7 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         val sample = repository.createSyntheticSignatureBitmap(isGenuine = true)
         val ref = repository.createSyntheticSignatureBitmap(isGenuine = true)
         _sampleBitmap.value = sample
+        _sampleFilename.value = "usecase_${useCase.name.lowercase()}.png"
         _referenceBitmap.value = ref
         _verificationMode.value = VerificationMode.COMPARISON
     }
@@ -236,23 +281,24 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         confidence: Float,
         profile: com.example.data.model.InspectionProfile
     ): String {
+        val pctSuffix = if (confidence > 0f) " (${confidence.toInt()}%)" else ""
         return if (profile == com.example.data.model.InspectionProfile.GENERAL) {
             when (verdict) {
                 VerificationVerdict.ASLI ->
-                    "Tanda tangan ini cocok dengan acuan Anda ($confidence%). Karakter tarikan garis konsisten dan wajar untuk keperluan kuitansi, surat izin, atau tanda terima paket."
+                    "Tanda tangan diklasifikasikan ASLI$pctSuffix."
                 VerificationVerdict.PALSU ->
-                    "Peringatan: Pola goresan tanda tangan ini sangat berbeda jauh ($confidence%) dari acuan Anda. Sebaiknya konfirmasi langsung kepada penandatangan sebelum menerima transaksi atau dokumen."
+                    "Peringatan: Tanda tangan terindikasi PALSU$pctSuffix. Sebaiknya konfirmasi langsung kepada penandatangan."
                 VerificationVerdict.MENCURIGAKAN ->
-                    "Terdapat kemiripan umum ($confidence%), namun ada beberapa sudut atau kelenturan goresan yang sedikit berbeda. Bila untuk urusan bank atau dokumen resmi, mintalah tanda tangan ulang yang lebih jelas."
+                    "Hasil berada pada ambang keraguan$pctSuffix. Mintalah tanda tangan ulang yang lebih jelas."
             }
         } else {
             when (verdict) {
                 VerificationVerdict.ASLI ->
-                    "Hasil evaluasi forensik memenuhi kriteria otentisitas tingkat tinggi ($confidence%). Proporsi aspek geometris, indeks kelenturan kontinuitas, dan distribusi piksel identik dengan spesimen kontrol sah."
+                    "Hasil klasifikasi menunjukkan tanda tangan ASLI$pctSuffix."
                 VerificationVerdict.PALSU ->
-                    "Terdeteksi anomali goresan struktural ($confidence%). Terdapat indikasi keraguan tarikan (hesitation tremor) dan ketidakcocokan baseline kemiringan yang signifikan terhadap spesimen legal."
+                    "Terindikasi PALSU$pctSuffix. Diperlukan verifikasi dokumen fisik lebih lanjut."
                 VerificationVerdict.MENCURIGAKAN ->
-                    "Kesesuaian berada di zona ambang kritis ($confidence%). Diperlukan pemeriksaan mikroskopik fisik dokumen asli atau spesimen pembanding tambahan untuk kepastian legal formal."
+                    "Hasil berada di zona ambang kritis$pctSuffix. Lakukan pemeriksaan ulang."
             }
         }
     }
@@ -306,7 +352,7 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
                 val target = _batchItems.value.getOrNull(index) ?: continue
 
                 _batchItems.value = _batchItems.value.map {
-                    if (it.id == target.id) it.copy(isProcessing = true) else it
+                    if (it.id == target.id) it.copy(isProcessing = true, errorMessage = null) else it
                 }
 
                 val processedBitmap = if (autoClean) {
@@ -315,39 +361,62 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
                     target.bitmap
                 }
 
-                val result = repository.verifySignature(
+                when (val outcome = repository.verifySignature(
                     sampleBitmap = processedBitmap,
                     referenceBitmap = null,
                     mode = VerificationMode.STANDALONE,
-                    useExternalApi = _useExternalApi.value
-                )
+                    useExternalApi = _useExternalApi.value,
+                    filename = target.label
+                )) {
+                    is VerificationOutcome.Failure -> {
+                        _batchItems.value = _batchItems.value.map {
+                            if (it.id == target.id) {
+                                it.copy(
+                                    bitmap = processedBitmap,
+                                    result = null,
+                                    errorMessage = outcome.errorMessage,
+                                    isProcessing = false
+                                )
+                            } else it
+                        }
+                    }
+                    is VerificationOutcome.Success -> {
+                        val result = outcome.result
+                        val resolvedFile = result.filename.ifBlank { target.label }
+                        val savedUri = repository.saveBitmapToInternalStorage(processedBitmap, "batch_sample")
+                        repository.saveRecord(
+                            VerificationRecord(
+                                documentTitle = resolvedFile,
+                                signerName = "Pemeriksaan Massal",
+                                verdict = result.verdict,
+                                confidence = if (result.hasConfidenceMetrics) result.confidence else 0f,
+                                mode = VerificationMode.STANDALONE,
+                                sampleImageUri = savedUri,
+                                referenceImageUri = null,
+                                apiSource = result.sourceLabel,
+                                latencyMs = result.latencyMs,
+                                notes = result.rawResponse ?: "",
+                                filename = resolvedFile,
+                                totalFeatures = result.totalFeatures,
+                                apiStatus = result.apiStatus,
+                                asliProbability = result.asliProbability,
+                                palsuProbability = result.palsuProbability,
+                                hasConfidenceMetrics = result.hasConfidenceMetrics,
+                                strokeContinuity = if (result.hasConfidenceMetrics) result.biometrics.strokeContinuity else 0f,
+                                aspectProportionMatch = if (result.hasConfidenceMetrics) result.biometrics.aspectProportionMatch else 0f,
+                                pixelDensityConsistency = if (result.hasConfidenceMetrics) result.biometrics.pixelDensityConsistency else 0f,
+                                baselineSlope = if (result.hasConfidenceMetrics) result.biometrics.baselineSlope else 0f,
+                                structuralSimilarity = if (result.hasConfidenceMetrics) result.biometrics.structuralSimilarity else 0f,
+                                smoothnessScore = if (result.hasConfidenceMetrics) result.biometrics.smoothnessScore else 0f
+                            )
+                        )
 
-                val savedUri = repository.saveBitmapToInternalStorage(processedBitmap, "batch_sample")
-                repository.saveRecord(
-                    VerificationRecord(
-                        documentTitle = "Massal: ${target.label}",
-                        signerName = "Pemeriksaan Massal",
-                        verdict = result.verdict,
-                        confidence = result.confidence,
-                        mode = VerificationMode.STANDALONE,
-                        sampleImageUri = savedUri,
-                        referenceImageUri = null,
-                        apiSource = result.sourceLabel,
-                        latencyMs = result.latencyMs,
-                        notes = result.rawResponse ?: "",
-                        strokeContinuity = result.biometrics.strokeContinuity,
-                        aspectProportionMatch = result.biometrics.aspectProportionMatch,
-                        pixelDensityConsistency = result.biometrics.pixelDensityConsistency,
-                        baselineSlope = result.biometrics.baselineSlope,
-                        structuralSimilarity = result.biometrics.structuralSimilarity,
-                        smoothnessScore = result.biometrics.smoothnessScore
-                    )
-                )
-
-                _batchItems.value = _batchItems.value.map {
-                    if (it.id == target.id) {
-                        it.copy(bitmap = processedBitmap, result = result, isProcessing = false)
-                    } else it
+                        _batchItems.value = _batchItems.value.map {
+                            if (it.id == target.id) {
+                                it.copy(bitmap = processedBitmap, result = result, errorMessage = null, isProcessing = false)
+                            } else it
+                        }
+                    }
                 }
                 _batchProgress.value = (index + 1) to total
             }

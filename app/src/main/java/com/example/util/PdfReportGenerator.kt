@@ -12,6 +12,8 @@ import com.example.data.model.VerificationRecord
 import com.example.data.model.VerificationVerdict
 import java.io.File
 import java.io.FileOutputStream
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,7 +49,13 @@ object PdfReportGenerator {
         // Header Subtitle
         paint.textSize = 11f
         paint.isFakeBoldText = false
-        canvas.drawText("Laporan Analisis Biometrik & Keaslian Dokumen Resmi", 32f, 68f, paint)
+        canvas.drawText(
+            if (record.hasConfidenceMetrics) "Laporan Analisis Biometrik & Keaslian Dokumen Resmi"
+            else "Laporan Klasifikasi Keaslian Tanda Tangan (Model SVM 80 Fitur)",
+            32f,
+            68f,
+            paint
+        )
 
         // Metadata Bar
         paint.color = Color.parseColor("#F1F5F9")
@@ -61,7 +69,13 @@ object PdfReportGenerator {
         canvas.drawText("ID Pemeriksaan: #SIG-${record.id.toString().padStart(5, '0')}", 46f, 126f, paint)
         canvas.drawText("Waktu: $dateStr", 46f, 140f, paint)
 
-        canvas.drawText("Dokumen: ${record.documentTitle.ifBlank { "Verifikasi Mandiri" }}", 320f, 126f, paint)
+        val displayFileOrDoc = record.filename.ifBlank { record.documentTitle.ifBlank { "Verifikasi Mandiri" } }
+        canvas.drawText(
+            if (record.hasConfidenceMetrics) "Dokumen: $displayFileOrDoc" else "File: $displayFileOrDoc",
+            320f,
+            126f,
+            paint
+        )
         canvas.drawText("Subjek: ${record.signerName.ifBlank { "Masyarakat Umum" }}", 320f, 140f, paint)
 
         // Verdict Box
@@ -72,13 +86,13 @@ object PdfReportGenerator {
                 Color.parseColor("#ECFDF5"),
                 Color.parseColor("#10B981"),
                 Color.parseColor("#047857"),
-                "TANDA TANGAN COCOK (ASLI)"
+                if (record.hasConfidenceMetrics) "TANDA TANGAN COCOK (ASLI)" else "KLASIFIKASI: ASLI"
             )
             VerificationVerdict.PALSU -> listOf(
                 Color.parseColor("#FEF2F2"),
                 Color.parseColor("#EF4444"),
                 Color.parseColor("#B91C1C"),
-                "TERINDIKASI BERBEDA (PALSU)"
+                if (record.hasConfidenceMetrics) "TERINDIKASI BERBEDA (PALSU)" else "KLASIFIKASI: PALSU"
             )
             VerificationVerdict.MENCURIGAKAN -> listOf(
                 Color.parseColor("#FFFBEB"),
@@ -98,15 +112,27 @@ object PdfReportGenerator {
         canvas.drawRoundRect(RectF(32f, 165f, 563f, 245f), 14f, 14f, paint)
         paint.style = Paint.Style.FILL
 
-        // Score in Box
-        paint.color = badgeTextColor as Int
-        paint.textSize = 34f
-        paint.isFakeBoldText = true
-        canvas.drawText("${record.confidenceScore.toInt()}%", 52f, 218f, paint)
+        val featureCount = if (record.totalFeatures > 0) record.totalFeatures else 80
 
-        paint.textSize = 10f
-        paint.isFakeBoldText = true
-        canvas.drawText("SKOR AKURASI", 52f, 233f, paint)
+        // Score or Feature Count in Box
+        paint.color = badgeTextColor as Int
+        if (record.hasConfidenceMetrics) {
+            paint.textSize = 34f
+            paint.isFakeBoldText = true
+            canvas.drawText("${record.confidenceScore.toInt()}%", 52f, 218f, paint)
+
+            paint.textSize = 10f
+            paint.isFakeBoldText = true
+            canvas.drawText("SKOR AKURASI", 52f, 233f, paint)
+        } else {
+            paint.textSize = 26f
+            paint.isFakeBoldText = true
+            canvas.drawText("$featureCount", 52f, 212f, paint)
+
+            paint.textSize = 10f
+            paint.isFakeBoldText = true
+            canvas.drawText("FITUR SVM", 52f, 230f, paint)
+        }
 
         // Verdict Text in Box
         paint.textSize = 16f
@@ -116,7 +142,9 @@ object PdfReportGenerator {
         paint.textSize = 10f
         paint.isFakeBoldText = false
         paint.color = Color.parseColor("#475569")
-        val verdictDesc = if (isGenuine) {
+        val verdictDesc = if (!record.hasConfidenceMetrics) {
+            "Hasil klasifikasi langsung dari model Support Vector Machine (SVM) dengan $featureCount fitur statistik citra & GLCM."
+        } else if (isGenuine) {
             "Karakteristik kontinuitas tarikan garis, proporsi aspek, dan kemiringan baseline konsisten dengan spesimen asli."
         } else if (isSuspicious) {
             "Tingkat kemiripan berada di ambang batas toleransi. Disarankan melakukan pengambilan ulang atau verifikasi fisik."
@@ -181,20 +209,26 @@ object PdfReportGenerator {
             paint.color = Color.parseColor("#1E293B")
             paint.textSize = 11f
             paint.isFakeBoldText = true
-            canvas.drawText("Deteksi Mandiri Model AI / API", 322f, 342f, paint)
+            canvas.drawText("Klasifikasi FastAPI SVM ($featureCount Fitur)", 322f, 340f, paint)
 
             paint.color = Color.parseColor("#64748B")
             paint.textSize = 9.5f
             paint.isFakeBoldText = false
-            canvas.drawText("Sumber: ${record.apiSource}", 322f, 362f, paint)
-            canvas.drawText("Waktu Proses: ${record.latencyMs} ms", 322f, 378f, paint)
+            canvas.drawText("Sumber: ${record.apiSource}", 322f, 360f, paint)
+            canvas.drawText("Status API: ${record.apiStatus.ifBlank { "success" }}", 322f, 376f, paint)
+            canvas.drawText("Waktu Proses: ${record.latencyMs} ms", 322f, 392f, paint)
         }
 
-        // Section: Biometric Analysis Metrics
+        // Section: Metrics / API Info
         paint.color = Color.parseColor("#0F172A")
         paint.textSize = 13f
         paint.isFakeBoldText = true
-        canvas.drawText("Rincian Parameter Analisis Biometrik", 32f, 450f, paint)
+        canvas.drawText(
+            if (record.hasConfidenceMetrics) "Rincian Parameter Analisis Biometrik" else "Rincian Hasil Klasifikasi Model API",
+            32f,
+            450f,
+            paint
+        )
 
         // Metrics Table Container
         paint.color = Color.parseColor("#F8FAFC")
@@ -205,37 +239,71 @@ object PdfReportGenerator {
         canvas.drawRoundRect(RectF(32f, 465f, 563f, 655f), 12f, 12f, paint)
         paint.style = Paint.Style.FILL
 
-        val bio = record.biometrics
-        val metrics = listOf(
-            Triple("1. Keutuhan & Alur Goresan (Stroke Continuity)", "${bio.strokeContinuity.toInt()}%", bio.strokeContinuity),
-            Triple("2. Proporsi Ukuran & Rasio Aspek (Geometric Match)", "${bio.aspectProportionMatch.toInt()}%", bio.aspectProportionMatch),
-            Triple("3. Distribusi Ketebalan Tinta (Density Consistency)", "${bio.pixelDensityConsistency.toInt()}%", bio.pixelDensityConsistency),
-            Triple("4. Kemiripan Struktur Kurva (SSIM Index)", "${bio.structuralSimilarity.toInt()}%", bio.structuralSimilarity),
-            Triple("5. Kestabilan Goresan (Smoothness vs Tremor)", "${bio.smoothnessScore.toInt()}%", bio.smoothnessScore),
-            Triple("6. Sudut Kemiringan Garis Dasar (Baseline Slope)", "${bio.baselineSlope}°", 80f)
-        )
+        if (record.hasConfidenceMetrics) {
+            val bio = record.biometrics
+            val metrics = listOf(
+                Triple("1. Keutuhan & Alur Goresan (Stroke Continuity)", "${bio.strokeContinuity.toInt()}%", bio.strokeContinuity),
+                Triple("2. Proporsi Ukuran & Rasio Aspek (Geometric Match)", "${bio.aspectProportionMatch.toInt()}%", bio.aspectProportionMatch),
+                Triple("3. Distribusi Ketebalan Tinta (Density Consistency)", "${bio.pixelDensityConsistency.toInt()}%", bio.pixelDensityConsistency),
+                Triple("4. Kemiripan Struktur Kurva (SSIM Index)", "${bio.structuralSimilarity.toInt()}%", bio.structuralSimilarity),
+                Triple("5. Kestabilan Goresan (Smoothness vs Tremor)", "${bio.smoothnessScore.toInt()}%", bio.smoothnessScore),
+                Triple("6. Sudut Kemiringan Garis Dasar (Baseline Slope)", "${bio.baselineSlope}°", 80f)
+            )
 
-        var yOffset = 495f
-        metrics.forEach { (label, valueText, score) ->
-            paint.color = Color.parseColor("#1E293B")
-            paint.textSize = 11f
-            paint.isFakeBoldText = false
-            canvas.drawText(label, 48f, yOffset, paint)
+            var yOffset = 495f
+            metrics.forEach { (label, valueText, score) ->
+                paint.color = Color.parseColor("#1E293B")
+                paint.textSize = 11f
+                paint.isFakeBoldText = false
+                canvas.drawText(label, 48f, yOffset, paint)
 
-            paint.isFakeBoldText = true
-            paint.color = if (score >= 70f) Color.parseColor("#047857") else Color.parseColor("#B45309")
-            canvas.drawText(valueText, 500f, yOffset, paint)
+                paint.isFakeBoldText = true
+                paint.color = if (score >= 70f) Color.parseColor("#047857") else Color.parseColor("#B45309")
+                canvas.drawText(valueText, 500f, yOffset, paint)
 
-            // Progress bar line
-            paint.color = Color.parseColor("#E2E8F0")
-            paint.strokeWidth = 3f
-            canvas.drawLine(48f, yOffset + 6f, 545f, yOffset + 6f, paint)
+                // Progress bar line
+                paint.color = Color.parseColor("#E2E8F0")
+                paint.strokeWidth = 3f
+                canvas.drawLine(48f, yOffset + 6f, 545f, yOffset + 6f, paint)
 
-            paint.color = if (score >= 70f) Color.parseColor("#10B981") else Color.parseColor("#F59E0B")
-            val barWidth = (score / 100f).coerceIn(0f, 1f) * 497f
-            canvas.drawLine(48f, yOffset + 6f, 48f + barWidth, yOffset + 6f, paint)
+                paint.color = if (score >= 70f) Color.parseColor("#10B981") else Color.parseColor("#F59E0B")
+                val barWidth = (score / 100f).coerceIn(0f, 1f) * 497f
+                canvas.drawLine(48f, yOffset + 6f, 48f + barWidth, yOffset + 6f, paint)
 
-            yOffset += 26f
+                yOffset += 26f
+            }
+        } else {
+            val symbols = DecimalFormatSymbols(Locale("id", "ID")).apply { decimalSeparator = ',' }
+            val probFormat = DecimalFormat("0.00", symbols)
+            val asliText = record.asliProbability?.let { "${probFormat.format(it)}%" } ?: "Tidak tersedia"
+            val palsuText = record.palsuProbability?.let { "${probFormat.format(it)}%" } ?: "Tidak tersedia"
+
+            val apiRows = listOf(
+                "Nama File Gambar" to displayFileOrDoc,
+                "Hasil Klasifikasi" to if (isGenuine) "Asli" else "Palsu",
+                "Probabilitas Asli / Palsu" to "Asli: $asliText  |  Palsu: $palsuText",
+                "Status Respons API" to record.apiStatus.ifBlank { "success" },
+                "Jumlah Fitur Model" to "$featureCount fitur (Statistik Citra & GLCM)",
+                "Waktu Pemrosesan" to "${record.latencyMs} ms"
+            )
+
+            var yOffset = 495f
+            apiRows.forEach { (label, value) ->
+                paint.color = Color.parseColor("#475569")
+                paint.textSize = 11f
+                paint.isFakeBoldText = false
+                canvas.drawText(label, 48f, yOffset, paint)
+
+                paint.color = Color.parseColor("#0F172A")
+                paint.isFakeBoldText = true
+                canvas.drawText(value, 280f, yOffset, paint)
+
+                paint.color = Color.parseColor("#E2E8F0")
+                paint.strokeWidth = 1f
+                canvas.drawLine(48f, yOffset + 8f, 545f, yOffset + 8f, paint)
+
+                yOffset += 27f
+            }
         }
 
         // Section: Official Seal / Signature Note

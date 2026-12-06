@@ -87,6 +87,8 @@ import com.example.ui.theme.WarningAmberBg
 import com.example.ui.theme.WarningAmberBorder
 import com.example.ui.theme.WarningAmberText
 import com.example.ui.viewmodel.SignatureViewModel
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -111,6 +113,7 @@ fun HistoryScreen(
         }
         val matchesQuery = if (searchQuery.isBlank()) true else {
             record.documentTitle.contains(searchQuery, ignoreCase = true) ||
+            record.filename.contains(searchQuery, ignoreCase = true) ||
             record.signerName.contains(searchQuery, ignoreCase = true)
         }
         matchesFilter && matchesQuery
@@ -376,45 +379,121 @@ fun HistoryScreen(
 
                 VerdictBadge(verdict = record.verdict)
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SurfaceLightCardAlt)
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Skor Kemiripan:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                        Text(
-                            text = "${record.confidenceScore.toInt()}%",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = TextPrimary
-                        )
+                if (record.hasConfidenceMetrics) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SurfaceLightCardAlt)
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Skor Kemiripan:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            Text(
+                                text = "${record.confidenceScore.toInt()}%",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TextPrimary
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Waktu Pemeriksaan:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            Text(
+                                text = dateStr,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                        }
                     }
 
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "Waktu Pemeriksaan:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                    BiometricsCard(biometrics = record.biometrics)
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SurfaceLightCardAlt)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HistoryDetailRow(
+                            label = "Nama File Gambar",
+                            value = record.filename.ifBlank { record.documentTitle.ifBlank { "-" } }
                         )
-                        Text(
-                            text = dateStr,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                        HistoryDetailRow(
+                            label = "Status Pemeriksaan",
+                            value = record.apiStatus.ifBlank { "success" }
                         )
+                        record.asliProbability?.let { prob ->
+                            HistoryDetailRow(
+                                label = "Probabilitas Asli",
+                                value = formatHistoryProb(prob)
+                            )
+                        }
+                        record.palsuProbability?.let { prob ->
+                            HistoryDetailRow(
+                                label = "Probabilitas Palsu",
+                                value = formatHistoryProb(prob)
+                            )
+                        }
+                        HistoryDetailRow(
+                            label = "Jumlah Fitur Model",
+                            value = "${if (record.totalFeatures > 0) record.totalFeatures else 80} fitur"
+                        )
+                        HistoryDetailRow(
+                            label = "Waktu Pemeriksaan",
+                            value = dateStr
+                        )
+                        if (record.latencyMs > 0L) {
+                            HistoryDetailRow(
+                                label = "Waktu Pemrosesan",
+                                value = "${record.latencyMs} ms"
+                            )
+                        }
+                    }
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceLightCardAlt),
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (record.asliProbability != null || record.palsuProbability != null) {
+                                    "Metrik Biometrik Detail"
+                                } else {
+                                    "Probabilitas & Metrik Biometrik"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Tidak tersedia dari model API",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
                     }
                 }
-
-                BiometricsCard(biometrics = record.biometrics)
 
                 Spacer(Modifier.height(8.dp))
             }
@@ -461,13 +540,13 @@ private fun HistoryRecordItem(
             GenuineGreenBg,
             GenuineGreenBorder,
             GenuineGreenText,
-            "Cocok"
+            if (record.hasConfidenceMetrics) "Cocok" else "Asli"
         )
         VerificationVerdict.PALSU -> HistoryVerdictBadgeInfo(
             ForgeryRedBg,
             ForgeryRedBorder,
             ForgeryRedText,
-            "Beda"
+            if (record.hasConfidenceMetrics) "Beda" else "Palsu"
         )
         VerificationVerdict.MENCURIGAKAN -> HistoryVerdictBadgeInfo(
             WarningAmberBg,
@@ -475,6 +554,16 @@ private fun HistoryRecordItem(
             WarningAmberText,
             "Waspada"
         )
+    }
+
+    val displayTitle = record.filename.ifBlank {
+        record.documentTitle.ifBlank { "Verifikasi Tanda Tangan" }
+    }
+    val featureCount = if (record.totalFeatures > 0) record.totalFeatures else 80
+    val subtitleText = if (record.hasConfidenceMetrics) {
+        formattedDate
+    } else {
+        "$featureCount fitur • $formattedDate"
     }
 
     Card(
@@ -509,8 +598,8 @@ private fun HistoryRecordItem(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "${record.confidenceScore.toInt()}%",
-                        fontSize = 14.sp,
+                        text = if (record.hasConfidenceMetrics) "${record.confidenceScore.toInt()}%" else "SVM",
+                        fontSize = if (record.hasConfidenceMetrics) 14.sp else 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = badgeText
                     )
@@ -520,7 +609,7 @@ private fun HistoryRecordItem(
 
                 Column {
                     Text(
-                        text = record.documentTitle.ifBlank { "Verifikasi Tanda Tangan" },
+                        text = displayTitle,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
@@ -528,7 +617,7 @@ private fun HistoryRecordItem(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = formattedDate,
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -567,6 +656,37 @@ private fun HistoryRecordItem(
             }
         }
     }
+}
+
+@Composable
+private fun HistoryDetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun formatHistoryProb(value: Double): String {
+    val symbols = DecimalFormatSymbols(Locale("id", "ID")).apply {
+        decimalSeparator = ','
+    }
+    return "${DecimalFormat("0.00", symbols).format(value)}%"
 }
 
 private data class HistoryVerdictBadgeInfo(

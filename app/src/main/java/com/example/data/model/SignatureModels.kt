@@ -3,6 +3,30 @@ package com.example.data.model
 import androidx.room.Entity
 import androidx.room.Ignore
 import androidx.room.PrimaryKey
+import com.squareup.moshi.Json
+import com.squareup.moshi.JsonClass
+
+@JsonClass(generateAdapter = true)
+data class SignaturePredictResponse(
+    @Json(name = "status")
+    val status: String? = null,
+    @Json(name = "prediction")
+    val prediction: String? = null,
+    @Json(name = "original_label")
+    val original_label: String? = null,
+    @Json(name = "asli_probability")
+    val asli_probability: Double? = null,
+    @Json(name = "palsu_probability")
+    val palsu_probability: Double? = null,
+    @Json(name = "filename")
+    val filename: String? = null,
+    @Json(name = "total_features")
+    val total_features: Int? = null,
+    @Json(name = "detail")
+    val detail: String? = null,
+    @Json(name = "message")
+    val message: String? = null
+)
 
 enum class VerificationVerdict(val labelIndo: String, val labelEnglish: String) {
     ASLI("Asli (Otentik)", "Genuine"),
@@ -68,9 +92,15 @@ data class VerificationRecord(
     val mode: VerificationMode,
     val sampleImageUri: String,
     val referenceImageUri: String? = null,
-    val apiSource: String, // "API Eksternal (ML Model)" or "On-Device Biometric Engine"
+    val apiSource: String, // "FastAPI SVM (80 Fitur)" or "Engine Biometrik Lokal"
     val latencyMs: Long = 0,
     val notes: String = "",
+    val filename: String = "",
+    val totalFeatures: Int = 0,
+    val apiStatus: String = "",
+    val asliProbability: Double? = null,
+    val palsuProbability: Double? = null,
+    val hasConfidenceMetrics: Boolean = true,
     // Metrics serialized as individual floats for clean room persistence
     val strokeContinuity: Float = 0f,
     val aspectProportionMatch: Float = 0f,
@@ -110,13 +140,19 @@ data class ReferenceSpecimen(
 }
 
 data class ApiSettings(
-    val endpointUrl: String = "http://10.0.2.2:5000/predict",
+    val endpointUrl: String = DEFAULT_PREDICT_URL,
     val authToken: String = "",
     val requestType: ApiRequestType = ApiRequestType.MULTIPART_FORM,
     val thresholdPercent: Int = 68,
-    val fallbackToLocalEngine: Boolean = true,
+    val fallbackToLocalEngine: Boolean = false,
     val activeProfile: InspectionProfile = InspectionProfile.GENERAL
-)
+) {
+    companion object {
+        const val DEFAULT_BASE_URL = "https://signature-classification-api-80fitu.vercel.app/"
+        const val DEFAULT_PREDICT_URL = "https://signature-classification-api-80fitu.vercel.app/predict"
+        const val DEFAULT_HEALTH_URL = "https://signature-classification-api-80fitu.vercel.app/health"
+    }
+}
 
 enum class ApiRequestType(val label: String) {
     MULTIPART_FORM("Multipart Form Data (file)"),
