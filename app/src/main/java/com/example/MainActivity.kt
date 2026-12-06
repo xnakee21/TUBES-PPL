@@ -64,7 +64,9 @@ import com.example.ui.theme.TextTertiary
 import com.example.ui.viewmodel.SignatureViewModel
 
 import com.example.ui.screens.BatchVerifyScreen
+import com.example.ui.screens.BiometricEvaluationScreen
 import com.example.ui.screens.SignaturePracticeScreen
+import com.example.ui.viewmodel.EvaluationViewModel
 
 enum class AppScreen {
     HOME,
@@ -73,7 +75,8 @@ enum class AppScreen {
     HISTORY,
     SETTINGS,
     BATCH_VERIFY,
-    PRACTICE
+    PRACTICE,
+    BIOMETRIC_EVALUATION
 }
 
 data class NavItem(
@@ -86,20 +89,27 @@ data class NavItem(
 class MainActivity : ComponentActivity() {
 
     private val signatureViewModel: SignatureViewModel by viewModels()
+    private val evaluationViewModel: EvaluationViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
-                SignatureApp(viewModel = signatureViewModel)
+                SignatureApp(
+                    viewModel = signatureViewModel,
+                    evaluationViewModel = evaluationViewModel
+                )
             }
         }
     }
 }
 
 @Composable
-fun SignatureApp(viewModel: SignatureViewModel) {
+fun SignatureApp(
+    viewModel: SignatureViewModel,
+    evaluationViewModel: EvaluationViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
     var currentScreen by remember { mutableStateOf(AppScreen.HOME) }
     var previousScreen by remember { mutableStateOf(AppScreen.HOME) }
@@ -120,6 +130,7 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                 AppScreen.RESULT -> AppScreen.VERIFY
                 AppScreen.BATCH_VERIFY -> AppScreen.HOME
                 AppScreen.PRACTICE -> AppScreen.HOME
+                AppScreen.BIOMETRIC_EVALUATION -> AppScreen.SETTINGS
                 AppScreen.SETTINGS -> previousScreen
                 else -> AppScreen.HOME
             }
@@ -258,7 +269,10 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                             onBack = {
                                 navigateTo(previousScreen)
                             },
-                            onReplaySplash = { showSplash = true }
+                            onReplaySplash = { showSplash = true },
+                            onNavigateToEvaluation = {
+                                navigateTo(AppScreen.BIOMETRIC_EVALUATION)
+                            }
                         )
                     }
 
@@ -276,6 +290,15 @@ fun SignatureApp(viewModel: SignatureViewModel) {
                             viewModel = viewModel,
                             onBack = {
                                 navigateTo(AppScreen.HOME)
+                            }
+                        )
+                    }
+
+                    AppScreen.BIOMETRIC_EVALUATION -> {
+                        BiometricEvaluationScreen(
+                            viewModel = evaluationViewModel,
+                            onBack = {
+                                navigateTo(AppScreen.SETTINGS)
                             }
                         )
                     }

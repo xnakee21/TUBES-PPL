@@ -63,7 +63,26 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  val rootDirPath = rootDir.absolutePath
+  val evalCsvOutputPath = layout.buildDirectory
+    .file("reports/biometric_evaluation/hasil_evaluasi_biometrik.csv")
+    .get()
+    .asFile
+    .absolutePath
+  val datasetDirProp = providers.systemProperty("dataset.dir").orNull
+
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all { test ->
+        test.systemProperty("project.rootDir", rootDirPath)
+        test.systemProperty("eval.csv.output", evalCsvOutputPath)
+        if (!datasetDirProp.isNullOrBlank()) {
+          test.systemProperty("dataset.dir", datasetDirProp)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

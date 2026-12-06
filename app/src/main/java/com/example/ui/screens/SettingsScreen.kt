@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Info
@@ -82,6 +83,7 @@ fun SettingsScreen(
     viewModel: SignatureViewModel,
     onBack: () -> Unit,
     onReplaySplash: () -> Unit = {},
+    onNavigateToEvaluation: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currentSettings by viewModel.apiSettings.collectAsState()
@@ -466,7 +468,68 @@ fun SettingsScreen(
             }
         }
 
-        // Card 3: Info Singkat Aplikasi
+        // Card 3: Evaluasi Algoritma Biometrik (Terpisah dari alur normal)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceLightCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(SurfaceLightBorder)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Analytics,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Evaluasi Algoritma Biometrik",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                    }
+                    Text(
+                        text = "Jalankan pengujian otomatis pada dataset_split untuk mengukur akurasi, confusion matrix, dan ekspor CSV dari engine perbandingan 2 gambar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    OutlinedButton(
+                        onClick = onNavigateToEvaluation,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_biometric_evaluation_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Analytics,
+                            contentDescription = null,
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Buka Evaluasi Algoritma Biometrik",
+                            color = PrimaryBlueDark,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // Card 4: Info Singkat Aplikasi
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
