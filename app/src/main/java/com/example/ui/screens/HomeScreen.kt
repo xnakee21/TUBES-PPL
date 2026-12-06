@@ -441,8 +441,8 @@ fun HomeScreen(
                     }
 
                     StepRow(number = "1", title = "Pilih / Foto Tanda Tangan", desc = "Bisa dari kamera, galeri foto, atau gores langsung di layar.")
-                    StepRow(number = "2", title = "Analisis Akurasi Model API", desc = "Sistem memproses gambar ke model AI / biometrik untuk menilai keaslian.")
-                    StepRow(number = "3", title = "Dapatkan Hasil & Skor", desc = "Lihat status keaslian, skor akurasi, serta ekspor sertifikat PDF.")
+                    StepRow(number = "2", title = "Analisis AI & Biometrik", desc = "Sistem memproses gambar ke model AI / perbandingan biometrik.")
+                    StepRow(number = "3", title = "Dapatkan Hasil & Skor", desc = "Lihat indikasi pemalsuan, skor kemiripan, serta ekspor sertifikat PDF.")
                 }
             }
         }

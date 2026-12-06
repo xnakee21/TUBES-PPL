@@ -224,7 +224,10 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
                             pixelDensityConsistency = if (result.hasConfidenceMetrics) result.biometrics.pixelDensityConsistency else 0f,
                             baselineSlope = if (result.hasConfidenceMetrics) result.biometrics.baselineSlope else 0f,
                             structuralSimilarity = if (result.hasConfidenceMetrics) result.biometrics.structuralSimilarity else 0f,
-                            smoothnessScore = if (result.hasConfidenceMetrics) result.biometrics.smoothnessScore else 0f
+                            smoothnessScore = if (result.hasConfidenceMetrics) result.biometrics.smoothnessScore else 0f,
+                            strokeDirectionSimilarity = if (result.hasConfidenceMetrics) result.biometrics.strokeDirectionSimilarity else 0f,
+                            slopeSimilarity = if (result.hasConfidenceMetrics) result.biometrics.slopeSimilarity else 0f,
+                            slopeDifferenceDeg = if (result.hasConfidenceMetrics) result.biometrics.slopeDifferenceDeg else 0f
                         )
                         repository.saveRecord(record)
 
@@ -281,24 +284,24 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
         confidence: Float,
         profile: com.example.data.model.InspectionProfile
     ): String {
-        val pctSuffix = if (confidence > 0f) " (${confidence.toInt()}%)" else ""
+        val pctSuffix = if (confidence > 0f) " (Skor kemiripan ${confidence.toInt()}%)" else ""
         return if (profile == com.example.data.model.InspectionProfile.GENERAL) {
             when (verdict) {
                 VerificationVerdict.ASLI ->
-                    "Tanda tangan diklasifikasikan ASLI$pctSuffix."
+                    "Tidak terindikasi pemalsuan$pctSuffix."
                 VerificationVerdict.PALSU ->
-                    "Peringatan: Tanda tangan terindikasi PALSU$pctSuffix. Sebaiknya konfirmasi langsung kepada penandatangan."
+                    "Terindikasi pemalsuan$pctSuffix. Sebaiknya konfirmasi langsung kepada penandatangan."
                 VerificationVerdict.MENCURIGAKAN ->
-                    "Hasil berada pada ambang keraguan$pctSuffix. Mintalah tanda tangan ulang yang lebih jelas."
+                    "Perlu pemeriksaan lebih lanjut$pctSuffix. Mintalah foto atau tanda tangan ulang yang lebih jelas."
             }
         } else {
             when (verdict) {
                 VerificationVerdict.ASLI ->
-                    "Hasil klasifikasi menunjukkan tanda tangan ASLI$pctSuffix."
+                    "Tidak terindikasi pemalsuan$pctSuffix."
                 VerificationVerdict.PALSU ->
-                    "Terindikasi PALSU$pctSuffix. Diperlukan verifikasi dokumen fisik lebih lanjut."
+                    "Terindikasi pemalsuan$pctSuffix. Diperlukan verifikasi dokumen fisik lebih lanjut."
                 VerificationVerdict.MENCURIGAKAN ->
-                    "Hasil berada di zona ambang kritis$pctSuffix. Lakukan pemeriksaan ulang."
+                    "Perlu pemeriksaan lebih lanjut$pctSuffix. Lakukan pemeriksaan ulang."
             }
         }
     }
@@ -407,7 +410,10 @@ class SignatureViewModel(application: Application) : AndroidViewModel(applicatio
                                 pixelDensityConsistency = if (result.hasConfidenceMetrics) result.biometrics.pixelDensityConsistency else 0f,
                                 baselineSlope = if (result.hasConfidenceMetrics) result.biometrics.baselineSlope else 0f,
                                 structuralSimilarity = if (result.hasConfidenceMetrics) result.biometrics.structuralSimilarity else 0f,
-                                smoothnessScore = if (result.hasConfidenceMetrics) result.biometrics.smoothnessScore else 0f
+                                smoothnessScore = if (result.hasConfidenceMetrics) result.biometrics.smoothnessScore else 0f,
+                                strokeDirectionSimilarity = if (result.hasConfidenceMetrics) result.biometrics.strokeDirectionSimilarity else 0f,
+                                slopeSimilarity = if (result.hasConfidenceMetrics) result.biometrics.slopeSimilarity else 0f,
+                                slopeDifferenceDeg = if (result.hasConfidenceMetrics) result.biometrics.slopeDifferenceDeg else 0f
                             )
                         )
 

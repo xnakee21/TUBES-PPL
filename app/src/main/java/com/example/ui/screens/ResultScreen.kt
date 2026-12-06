@@ -124,14 +124,15 @@ fun ResultScreen(
 
     val verdict = completedResult.verdict
     val hasMetrics = completedResult.hasConfidenceMetrics
+    val isReadableComparison = !hasMetrics || completedResult.biometrics.isReadable
     val (verdictColor, verdictBgColor, verdictBorder, verdictText, verdictDesc) = when (verdict) {
         VerificationVerdict.ASLI -> Quintuple(
             GenuineGreenText,
             GenuineGreenBg,
             GenuineGreenBorder,
-            "ASLI",
+            if (hasMetrics) "Tidak terindikasi pemalsuan" else "ASLI",
             if (hasMetrics) {
-                "Karakteristik alur goresan, kontinuitas garis, dan rasio proporsi sangat konsisten dengan tanda tangan referensi asli."
+                "Struktur bentuk, pola dan arah goresan, proporsi, kerapatan garis, kesinambungan, serta kemiringan tanda tangan konsisten dengan pembanding asli."
             } else {
                 "Model SVM (80 fitur statistik citra & GLCM) mengklasifikasikan tanda tangan ini sebagai ASLI."
             }
@@ -140,9 +141,9 @@ fun ResultScreen(
             ForgeryRedText,
             ForgeryRedBg,
             ForgeryRedBorder,
-            "PALSU",
+            if (hasMetrics) "Terindikasi pemalsuan" else "PALSU",
             if (hasMetrics) {
-                "Ditemukan deviasi signifikan pada pola kurvatur, kemiringan baseline, dan variasi ketebalan garis dibandingkan pola tanda tangan asli."
+                "Ditemukan perbedaan signifikan pada struktur bentuk, arah goresan, proporsi, atau kemiringan dibandingkan tanda tangan pembanding asli."
             } else {
                 "Model SVM (80 fitur statistik citra & GLCM) mengklasifikasikan tanda tangan ini sebagai PALSU."
             }
@@ -151,8 +152,12 @@ fun ResultScreen(
             WarningAmberText,
             WarningAmberBg,
             WarningAmberBorder,
-            "PERLU DIPERIKSA ULANG",
-            "Tingkat kemiripan berada di ambang batas keraguan. Disarankan mengambil foto ulang dengan pencahayaan lebih terang."
+            if (hasMetrics) "Perlu pemeriksaan lebih lanjut" else "PERLU DIPERIKSA ULANG",
+            if (hasMetrics && !isReadableComparison && completedResult.biometrics.qualityNote.isNotBlank()) {
+                completedResult.biometrics.qualityNote
+            } else {
+                "Skor kemiripan berada pada rentang keraguan. Disarankan mengambil foto ulang dengan pencahayaan merata, latar bersih, dan fokus yang jelas."
+            }
         )
     }
 
@@ -304,7 +309,10 @@ fun ResultScreen(
                     Spacer(Modifier.height(16.dp))
 
                     // Verdict Badge
-                    VerdictBadge(verdict = verdict)
+                    VerdictBadge(
+                        verdict = verdict,
+                        isComparisonMode = hasMetrics
+                    )
 
                     Spacer(Modifier.height(14.dp))
 
@@ -500,7 +508,10 @@ fun ResultScreen(
                         pixelDensityConsistency = if (hasMetrics) completedResult.biometrics.pixelDensityConsistency else 0f,
                         baselineSlope = if (hasMetrics) completedResult.biometrics.baselineSlope else 0f,
                         structuralSimilarity = if (hasMetrics) completedResult.biometrics.structuralSimilarity else 0f,
-                        smoothnessScore = if (hasMetrics) completedResult.biometrics.smoothnessScore else 0f
+                        smoothnessScore = if (hasMetrics) completedResult.biometrics.smoothnessScore else 0f,
+                        strokeDirectionSimilarity = if (hasMetrics) completedResult.biometrics.strokeDirectionSimilarity else 0f,
+                        slopeSimilarity = if (hasMetrics) completedResult.biometrics.slopeSimilarity else 0f,
+                        slopeDifferenceDeg = if (hasMetrics) completedResult.biometrics.slopeDifferenceDeg else 0f
                     )
                     val pdfFile = com.example.util.PdfReportGenerator.generateVerificationCertificatePdf(
                         context = context,

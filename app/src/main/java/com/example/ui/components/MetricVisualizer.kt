@@ -213,6 +213,7 @@ fun CircularConfidenceGauge(
 @Composable
 fun VerdictBadge(
     verdict: VerificationVerdict,
+    isComparisonMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val (bgColor, borderColor, textColor, icon, label) = when (verdict) {
@@ -221,21 +222,21 @@ fun VerdictBadge(
             GenuineGreenBorder,
             GenuineGreenText,
             Icons.Default.CheckCircle,
-            "TANDA TANGAN COCOK (ASLI)"
+            if (isComparisonMode) "Tidak terindikasi pemalsuan" else "TANDA TANGAN COCOK (ASLI)"
         )
         VerificationVerdict.PALSU -> Quintuple(
             ForgeryRedBg,
             ForgeryRedBorder,
             ForgeryRedText,
             Icons.Default.Dangerous,
-            "TERINDIKASI BERBEDA (PALSU)"
+            if (isComparisonMode) "Terindikasi pemalsuan" else "TERINDIKASI BERBEDA (PALSU)"
         )
         VerificationVerdict.MENCURIGAKAN -> Quintuple(
             WarningAmberBg,
             WarningAmberBorder,
             WarningAmberText,
             Icons.Default.Help,
-            "PERLU PERIKSA KEMBALI"
+            if (isComparisonMode) "Perlu pemeriksaan lebih lanjut" else "PERLU PERIKSA KEMBALI"
         )
     }
 
@@ -260,7 +261,7 @@ fun VerdictBadge(
             color = textColor,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.3.sp
         )
     }
 }
@@ -404,13 +405,13 @@ fun BiometricsCard(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Rincian Analisis Goresan",
+                            text = "Rincian Analisis Perbandingan",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Karakteristik tanda tangan yang diuji",
+                            text = "Perbandingan karakteristik sampel vs pembanding asli",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -418,29 +419,60 @@ fun BiometricsCard(
                 }
             }
 
-            MetricBar(
-                label = "Keutuhan & Alur Goresan",
-                value = biometrics.strokeContinuity
-            )
+            if (!biometrics.isReadable && biometrics.qualityNote.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(WarningAmberBg)
+                        .border(1.dp, WarningAmberBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Help,
+                        contentDescription = null,
+                        tint = WarningAmberText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = biometrics.qualityNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarningAmberText,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
 
             MetricBar(
-                label = "Proporsi Ukuran & Lebar",
-                value = biometrics.aspectProportionMatch
-            )
-
-            MetricBar(
-                label = "Kerapatan & Ketebalan Garis",
-                value = biometrics.pixelDensityConsistency
-            )
-
-            MetricBar(
-                label = "Kecocokan Struktur Kurva",
+                label = "Kemiripan Struktur Bentuk",
                 value = biometrics.structuralSimilarity
             )
 
             MetricBar(
-                label = "Kestabilan Goresan (Smoothness)",
-                value = biometrics.smoothnessScore
+                label = "Kesamaan Pola & Arah Goresan",
+                value = biometrics.strokeDirectionSimilarity
+            )
+
+            MetricBar(
+                label = "Proporsi & Rasio Aspek",
+                value = biometrics.aspectProportionMatch
+            )
+
+            MetricBar(
+                label = "Kerapatan Garis",
+                value = biometrics.pixelDensityConsistency
+            )
+
+            MetricBar(
+                label = "Kesinambungan Goresan",
+                value = biometrics.strokeContinuity
+            )
+
+            MetricBar(
+                label = "Kemiringan Tanda Tangan",
+                value = biometrics.slopeSimilarity
             )
 
             Row(
@@ -454,13 +486,13 @@ fun BiometricsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Sudut Kemiringan Garis (Baseline):",
+                    text = "Kemiringan Sampel & Selisih Sudut:",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "${biometrics.baselineSlope}°",
+                    text = "${biometrics.baselineSlope}° (Selisih ${biometrics.slopeDifferenceDeg}°)",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryBlue

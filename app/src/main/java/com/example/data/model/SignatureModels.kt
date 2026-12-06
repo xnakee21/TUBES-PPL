@@ -71,13 +71,18 @@ enum class GeneralUseCase(
 }
 
 data class SignatureBiometrics(
-    val strokeContinuity: Float = 0f,       // 0 - 100%
-    val aspectProportionMatch: Float = 0f,   // 0 - 100%
-    val pixelDensityConsistency: Float = 0f,// 0 - 100%
-    val baselineSlope: Float = 0f,           // Kemiringan sudut goresan
-    val structuralSimilarity: Float = 0f,    // SSIM %
-    val smoothnessScore: Float = 0f,         // Tingkat kelenturan goresan
-    val overallScore: Float = 0f             // Skor akhir gabungan %
+    val strokeContinuity: Float = 0f,          // Kesamaan kesinambungan goresan (0 - 100%)
+    val aspectProportionMatch: Float = 0f,     // Kesamaan proporsi & rasio aspek (0 - 100%)
+    val pixelDensityConsistency: Float = 0f,   // Kesamaan kerapatan garis (0 - 100%)
+    val baselineSlope: Float = 0f,             // Sudut kemiringan tanda tangan sampel
+    val structuralSimilarity: Float = 0f,      // Kemiripan struktur bentuk (0 - 100%)
+    val smoothnessScore: Float = 0f,           // Kestabilan goresan (0 - 100%)
+    val overallScore: Float = 0f,              // Skor kemiripan gabungan (0 - 100%)
+    val strokeDirectionSimilarity: Float = 0f, // Kesamaan pola & arah goresan (0 - 100%)
+    val slopeSimilarity: Float = 0f,           // Kesamaan kemiringan tanda tangan (0 - 100%)
+    val slopeDifferenceDeg: Float = 0f,        // Selisih sudut kemiringan (derajat)
+    val isReadable: Boolean = true,            // Status keterbacaan kualitas gambar
+    val qualityNote: String = ""               // Catatan kualitas gambar jika buram/kosong
 )
 
 @Entity(tableName = "verification_records")
@@ -107,7 +112,10 @@ data class VerificationRecord(
     val pixelDensityConsistency: Float = 0f,
     val baselineSlope: Float = 0f,
     val structuralSimilarity: Float = 0f,
-    val smoothnessScore: Float = 0f
+    val smoothnessScore: Float = 0f,
+    val strokeDirectionSimilarity: Float = 0f,
+    val slopeSimilarity: Float = 0f,
+    val slopeDifferenceDeg: Float = 0f
 ) {
     val confidenceScore: Float
         @Ignore get() = confidence
@@ -120,7 +128,10 @@ data class VerificationRecord(
             baselineSlope = baselineSlope,
             structuralSimilarity = structuralSimilarity,
             smoothnessScore = smoothnessScore,
-            overallScore = confidence
+            overallScore = confidence,
+            strokeDirectionSimilarity = strokeDirectionSimilarity,
+            slopeSimilarity = slopeSimilarity,
+            slopeDifferenceDeg = slopeDifferenceDeg
         )
 }
 

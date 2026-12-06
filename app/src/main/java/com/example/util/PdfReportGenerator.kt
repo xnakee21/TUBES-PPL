@@ -50,7 +50,7 @@ object PdfReportGenerator {
         paint.textSize = 11f
         paint.isFakeBoldText = false
         canvas.drawText(
-            if (record.hasConfidenceMetrics) "Laporan Analisis Biometrik & Keaslian Dokumen Resmi"
+            if (record.hasConfidenceMetrics) "Laporan Analisis Perbandingan & Kemiripan Tanda Tangan"
             else "Laporan Klasifikasi Keaslian Tanda Tangan (Model SVM 80 Fitur)",
             32f,
             68f,
@@ -86,19 +86,19 @@ object PdfReportGenerator {
                 Color.parseColor("#ECFDF5"),
                 Color.parseColor("#10B981"),
                 Color.parseColor("#047857"),
-                if (record.hasConfidenceMetrics) "TANDA TANGAN COCOK (ASLI)" else "KLASIFIKASI: ASLI"
+                if (record.hasConfidenceMetrics) "TIDAK TERINDIKASI PEMALSUAN" else "KLASIFIKASI: ASLI"
             )
             VerificationVerdict.PALSU -> listOf(
                 Color.parseColor("#FEF2F2"),
                 Color.parseColor("#EF4444"),
                 Color.parseColor("#B91C1C"),
-                if (record.hasConfidenceMetrics) "TERINDIKASI BERBEDA (PALSU)" else "KLASIFIKASI: PALSU"
+                if (record.hasConfidenceMetrics) "TERINDIKASI PEMALSUAN" else "KLASIFIKASI: PALSU"
             )
             VerificationVerdict.MENCURIGAKAN -> listOf(
                 Color.parseColor("#FFFBEB"),
                 Color.parseColor("#F59E0B"),
                 Color.parseColor("#B45309"),
-                "PERLU VERIFIKASI ULANG"
+                "PERLU PEMERIKSAAN LEBIH LANJUT"
             )
         }
 
@@ -121,9 +121,9 @@ object PdfReportGenerator {
             paint.isFakeBoldText = true
             canvas.drawText("${record.confidenceScore.toInt()}%", 52f, 218f, paint)
 
-            paint.textSize = 10f
+            paint.textSize = 9.5f
             paint.isFakeBoldText = true
-            canvas.drawText("SKOR AKURASI", 52f, 233f, paint)
+            canvas.drawText("SKOR KEMIRIPAN", 48f, 233f, paint)
         } else {
             paint.textSize = 26f
             paint.isFakeBoldText = true
@@ -242,12 +242,12 @@ object PdfReportGenerator {
         if (record.hasConfidenceMetrics) {
             val bio = record.biometrics
             val metrics = listOf(
-                Triple("1. Keutuhan & Alur Goresan (Stroke Continuity)", "${bio.strokeContinuity.toInt()}%", bio.strokeContinuity),
-                Triple("2. Proporsi Ukuran & Rasio Aspek (Geometric Match)", "${bio.aspectProportionMatch.toInt()}%", bio.aspectProportionMatch),
-                Triple("3. Distribusi Ketebalan Tinta (Density Consistency)", "${bio.pixelDensityConsistency.toInt()}%", bio.pixelDensityConsistency),
-                Triple("4. Kemiripan Struktur Kurva (SSIM Index)", "${bio.structuralSimilarity.toInt()}%", bio.structuralSimilarity),
-                Triple("5. Kestabilan Goresan (Smoothness vs Tremor)", "${bio.smoothnessScore.toInt()}%", bio.smoothnessScore),
-                Triple("6. Sudut Kemiringan Garis Dasar (Baseline Slope)", "${bio.baselineSlope}°", 80f)
+                Triple("1. Kemiripan Struktur Bentuk", "${bio.structuralSimilarity.toInt()}%", bio.structuralSimilarity),
+                Triple("2. Kesamaan Pola & Arah Goresan", "${bio.strokeDirectionSimilarity.toInt()}%", bio.strokeDirectionSimilarity),
+                Triple("3. Proporsi & Rasio Aspek", "${bio.aspectProportionMatch.toInt()}%", bio.aspectProportionMatch),
+                Triple("4. Kerapatan Garis", "${bio.pixelDensityConsistency.toInt()}%", bio.pixelDensityConsistency),
+                Triple("5. Kesinambungan Goresan", "${bio.strokeContinuity.toInt()}%", bio.strokeContinuity),
+                Triple("6. Kemiringan Tanda Tangan (Selisih ${bio.slopeDifferenceDeg}°)", "${bio.slopeSimilarity.toInt()}%", bio.slopeSimilarity)
             )
 
             var yOffset = 495f

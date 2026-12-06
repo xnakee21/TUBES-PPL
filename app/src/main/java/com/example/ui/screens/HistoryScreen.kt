@@ -377,7 +377,10 @@ fun HistoryScreen(
                     }
                 }
 
-                VerdictBadge(verdict = record.verdict)
+                VerdictBadge(
+                    verdict = record.verdict,
+                    isComparisonMode = record.hasConfidenceMetrics
+                )
 
                 if (record.hasConfidenceMetrics) {
                     Row(
@@ -542,13 +545,13 @@ private fun HistoryRecordItem(
             ForgeryRedBg,
             ForgeryRedBorder,
             ForgeryRedText,
-            if (record.hasConfidenceMetrics) "Beda" else "Palsu"
+            if (record.hasConfidenceMetrics) "Indikasi Palsu" else "Palsu"
         )
         VerificationVerdict.MENCURIGAKAN -> HistoryVerdictBadgeInfo(
             WarningAmberBg,
             WarningAmberBorder,
             WarningAmberText,
-            "Waspada"
+            if (record.hasConfidenceMetrics) "Periksa Lagi" else "Waspada"
         )
     }
 

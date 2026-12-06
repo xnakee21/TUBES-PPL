@@ -65,7 +65,7 @@ interface ReferenceDao {
 
 @Database(
     entities = [VerificationRecord::class, ReferenceSpecimen::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
