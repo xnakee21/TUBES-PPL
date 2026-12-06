@@ -716,8 +716,8 @@ private fun ProbabilityBarItem(
             Spacer(Modifier.width(12.dp))
 
             Text(
-                text = probability?.let { formatProbabilityPercent(it) } ?: "Tidak tersedia",
-                fontSize = if (probability != null) 20.sp else 13.sp,
+                text = probability?.let { formatProbabilityPercent(it) } ?: "Probabilitas tidak tersedia",
+                fontSize = if (probability != null) 20.sp else 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (probability != null) textColor else TextSecondary,
                 modifier = Modifier.testTag(valueTag)

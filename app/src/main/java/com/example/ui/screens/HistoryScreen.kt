@@ -436,18 +436,14 @@ fun HistoryScreen(
                             label = "Status Pemeriksaan",
                             value = record.apiStatus.ifBlank { "success" }
                         )
-                        record.asliProbability?.let { prob ->
-                            HistoryDetailRow(
-                                label = "Probabilitas Asli",
-                                value = formatHistoryProb(prob)
-                            )
-                        }
-                        record.palsuProbability?.let { prob ->
-                            HistoryDetailRow(
-                                label = "Probabilitas Palsu",
-                                value = formatHistoryProb(prob)
-                            )
-                        }
+                        HistoryDetailRow(
+                            label = "Probabilitas Asli",
+                            value = record.asliProbability?.let { formatHistoryProb(it) } ?: "Probabilitas tidak tersedia"
+                        )
+                        HistoryDetailRow(
+                            label = "Probabilitas Palsu",
+                            value = record.palsuProbability?.let { formatHistoryProb(it) } ?: "Probabilitas tidak tersedia"
+                        )
                         HistoryDetailRow(
                             label = "Jumlah Fitur Model",
                             value = "${if (record.totalFeatures > 0) record.totalFeatures else 80} fitur"
