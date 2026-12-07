@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -306,7 +308,12 @@ fun MetricBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
@@ -319,7 +326,8 @@ fun MetricBar(
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp
                 )
             }
 
@@ -334,7 +342,9 @@ fun MetricBar(
                         text = statusLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = statusChipText
+                        color = statusChipText,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -343,7 +353,11 @@ fun MetricBar(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(min = 38.dp)
                 )
             }
         }
@@ -486,16 +500,23 @@ fun BiometricsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Kemiringan Sampel & Selisih Sudut:",
+                    text = "Kemiringan Sampel & Selisih Sudut",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = "${biometrics.baselineSlope}° (Selisih ${biometrics.slopeDifferenceDeg}°)",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PrimaryBlue
+                    color = PrimaryBlue,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.End
                 )
             }
         }
@@ -523,7 +544,11 @@ fun DiffVisualizer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
                     Text(
                         text = "Visualisasi Perbedaan",
                         style = MaterialTheme.typography.titleMedium,
@@ -543,7 +568,14 @@ fun DiffVisualizer(
                         .background(PrimaryBlueBg)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    Text("Perbandingan", fontSize = 11.sp, color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Perbandingan",
+                        fontSize = 11.sp,
+                        color = PrimaryBlue,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
 
@@ -570,8 +602,10 @@ fun DiffVisualizer(
 
             // Legend Row
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LegendItem(color = GenuineGreen, label = "Cocok / Identik")
@@ -587,16 +621,18 @@ private fun LegendItem(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(10.dp)
+                .size(8.dp)
                 .clip(CircleShape)
                 .background(color)
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(4.dp))
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
-            color = TextSecondary
+            color = TextSecondary,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
